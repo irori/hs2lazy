@@ -85,17 +85,22 @@ compileAlt (PVar v : as, e) = abstract v (compileAlt (as, e))
 compileAlt (p:ps, e) = error ("malformed pattern " ++ show p)
 
 abstract :: Id -> SKI -> SKI
-abstract i v@(SVar i') | i == i' = SVar "I"
-                       | otherwise = SVar "K" `SAp` v
-abstract i (SAp e1 (SVar i'))
-    | i == i' && not (refers i e1) = e1
-abstract i (SAp e1 e2)
-    | refers i e1 || refers i e2 =
-        sap (SVar "S") [abstract i e1, abstract i e2]
-    | otherwise =
-        SAp (SVar "K") (SAp e1 e2)
-abstract i l@(SLit _) = SVar "K" `SAp` l
-abstract i c@(SCon _ _) = SVar "K" `SAp` c
+abstract i e = orK e (abstract' i e)
+
+-- Nothing if i does not occur in the term. Checking occurrences and
+-- abstracting in one pass keeps abstraction linear in the term size.
+abstract' :: Id -> SKI -> Maybe SKI
+abstract' i (SVar i') | i == i' = Just (SVar "I")
+abstract' i (SAp e1 e2) =
+    case (abstract' i e1, abstract' i e2) of
+      (Nothing, Nothing) -> Nothing
+      (Nothing, Just (SVar "I")) -> Just e1  -- e2 is i: eta-reduce
+      (a1, a2)           -> Just (sap (SVar "S") [orK e1 a1, orK e2 a2])
+abstract' i _ = Nothing
+
+orK :: SKI -> Maybe SKI -> SKI
+orK e (Just e') = e'
+orK e Nothing   = SVar "K" `SAp` e
 
 refers :: Id -> SKI -> Bool
 refers i (SVar i')   = i == i'
