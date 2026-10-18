@@ -1,7 +1,6 @@
 module Parser where
 import Control.Monad (liftM)
-import Text.ParserCombinators.Parsec hiding (satisfy)
-import Text.ParserCombinators.Parsec.Expr
+import ParserLib
 import Lexer
 
 data TopDecl = Decl Decl
@@ -54,9 +53,9 @@ data Pat = PVar String
          | Wildcard
            deriving Show
 
-data Fixity = InfixN Int | InfixL Int | InfixR Int deriving Eq
+data Fixity = InfixN Int | InfixL Int | InfixR Int
 
-type HsParser a = GenParser (Token, SourcePos) () a
+type HsParser a = Parser a
 
 -----------------------------------------------------------------------------
 -- declarations
@@ -242,20 +241,35 @@ expr = do e <- opExp
                         return (ESign e ctx t)
 
 opExp :: HsParser Expr
-opExp = buildExpressionParser (opTable qop) exp10
+opExp = infixExp qop exp10
 
-opTable op = [[Infix (op (InfixN n)) AssocNone,
-               Infix (op (InfixL n)) AssocLeft,
-               Infix (op (InfixR n)) AssocRight] | n <- reverse [0..9]]
+qop :: HsParser (String, Expr -> Expr -> Expr)
+qop = qvarop <|> qconop
 
-qop :: Fixity -> HsParser (Expr -> Expr -> Expr)
-qop f = qvarop f <|> qconop f
+qvarop :: HsParser (String, Expr -> Expr -> Expr)
+qvarop = do { op <- varsym; return (op, ap2 (Var op)) }
 
-qvarop :: Fixity -> HsParser (Expr -> Expr -> Expr)
-qvarop f = do { op <- varsymF f; return (ap2 (Var op)) }
+qconop :: HsParser (String, Expr -> Expr -> Expr)
+qconop = do { op <- consym; return (op, ap2 (Con op)) }
 
-qconop :: Fixity -> HsParser (Expr -> Expr -> Expr)
-qconop f = do { op <- consymF f; return (ap2 (Con op)) }
+-- Parses operands separated by operators, and groups them by the fixities of
+-- the operators (Haskell 2010 Report, section 10.6).
+infixExp :: HsParser (String, a -> a -> a) -> HsParser a -> HsParser a
+infixExp op operand =
+    do e <- operand
+       oes <- many (do { (o, f) <- op; e' <- operand; return (fixity o, f, e') })
+       case resolve (InfixN (-1)) e oes of
+         Just (e', []) -> return e'
+         _ -> fail "ambiguous infix expression"
+    where resolve f1 e1 [] = Just (e1, [])
+          resolve f1 e1 oes@((f2, op2, e2) : oes')
+              | prec1 == prec2 && (not (sameAssoc f1 f2) || isNonfix f1) = Nothing
+              | prec1 > prec2 || (prec1 == prec2 && isLeftfix f1) = Just (e1, oes)
+              | otherwise = case resolve f2 e2 oes' of
+                              Just (r, rest) -> resolve f1 (op2 e1 r) rest
+                              Nothing -> Nothing
+              where prec1 = precedence f1
+                    prec2 = precedence f2
 
 exp10 :: HsParser Expr
 exp10 = do tokenLambda
@@ -323,10 +337,10 @@ pat :: HsParser Pat
 pat = opPat
 
 opPat :: HsParser Pat
-opPat = buildExpressionParser (opTable qconopPat) pat10
+opPat = infixExp qconopPat pat10
 
-qconopPat :: Fixity -> HsParser (Pat -> Pat -> Pat)
-qconopPat f = do { op <- consymF f; return (\l r -> PCon op [l, r]) }
+qconopPat :: HsParser (String, Pat -> Pat -> Pat)
+qconopPat = do { op <- consym; return (op, \l r -> PCon op [l, r]) }
 
 pat10 :: HsParser Pat
 pat10 = do c <- gcon
@@ -374,11 +388,6 @@ consym = token' test
     where test (TokenConOp id) = Just id
           test _               = Nothing
 
-consymF :: Fixity -> HsParser String
-consymF f = token' test
-    where test (TokenConOp id) | fixity id == f = Just id
-          test _ = Nothing
-
 vars :: HsParser [String]
 vars = sepBy1 var tokenComma
 
@@ -397,11 +406,6 @@ varsym :: HsParser String
 varsym = token' test
     where test (TokenOp id) = Just id
           test _            = Nothing
-
-varsymF :: Fixity -> HsParser String
-varsymF f = token' test
-    where test (TokenOp id) | fixity id == f = Just id
-          test _ = Nothing
 
 -- fixity and precedence are now hardcoded
 fixity :: String -> Fixity
@@ -430,6 +434,25 @@ fixity "=<<"= InfixR 1
 fixity "$"  = InfixR 0
 fixity "$!" = InfixR 0
 fixity _    = InfixL 9
+
+precedence :: Fixity -> Int
+precedence (InfixN n) = n
+precedence (InfixL n) = n
+precedence (InfixR n) = n
+
+sameAssoc :: Fixity -> Fixity -> Bool
+sameAssoc (InfixN _) (InfixN _) = True
+sameAssoc (InfixL _) (InfixL _) = True
+sameAssoc (InfixR _) (InfixR _) = True
+sameAssoc _ _ = False
+
+isNonfix :: Fixity -> Bool
+isNonfix (InfixN _) = True
+isNonfix _ = False
+
+isLeftfix :: Fixity -> Bool
+isLeftfix (InfixL _) = True
+isLeftfix _ = False
 
 litInt :: HsParser Int
 litInt = token' test
@@ -486,12 +509,6 @@ tokenWildcard = hsToken TokenWildcard
 -----------------------------------------------------------------------------
 -- utilities
 
-token' :: (Token -> Maybe a) -> HsParser a
-token' test = token showToken posToken testToken
-    where showToken (tok, pos) = show tok
-          posToken  (tok, pos) = pos
-          testToken (tok, pos) = test tok
-
 satisfy :: (Token -> Bool) -> HsParser Token
 satisfy test = token' (\t -> if test t then Just t else Nothing)
 
@@ -508,7 +525,7 @@ parenList :: HsParser a -> HsParser [a]
 parenList p = hsBetween tokenLParen tokenRParen (sepBy p tokenComma)
 
 braceList :: HsParser a -> HsParser [a]
-braceList p = hsBetween tokenLBrace tokenRBrace (sepBy p tokenSemicolon)
+braceList = block
 
 bracketList :: HsParser a -> HsParser [a]
 bracketList p = hsBetween tokenLBracket tokenRBracket (sepBy p tokenComma)
@@ -540,25 +557,7 @@ pcons p1 p2 = PCon ":" [p1, p2]
 -----------------------------------------------------------------------------
 -- runner
 
-parse :: [(Token, SourcePos)] -> [TopDecl]
-parse input = case runParser program () "stdin" input of
+parse :: [Lexeme] -> [TopDecl]
+parse input = case runParser (do { ds <- program; eof; return ds }) input of
                 Left err -> error ("parse error at " ++ show err)
                 Right tds -> tds
-
------------------------------------------------------------------------------
--- test
-{-
-main = do source <- argf
-          parseTest program (lexer "argf" source)
-
-argf :: IO String
-argf = do argv <- getArgs
-          if argv == []
-             then getContents
-             else do conts <- mapM getFileContents argv
-                     return (concat conts)
-
-getFileContents :: String -> IO String
-getFileContents fname = do handle <- IO.openFile fname IO.ReadMode
-                           IO.hGetContents handle
--}

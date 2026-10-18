@@ -1,4 +1,4 @@
---*- haskell -*-
+-- -*- haskell -*-
 data Maybe a = Nothing | Just a
 data Ordering = LT | EQ | GT
 
