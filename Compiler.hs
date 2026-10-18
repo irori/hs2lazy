@@ -1,15 +1,80 @@
 module Compiler where
+import Data.List (intersect)
 import Syntax
 import PatComp (compilePatternMatch)
 import PPrint () -- for (Show Expr)
+import Optimizer (substVar)
 
 programToExpr :: Program -> Expr
-programToExpr bgs = foldr Let (mainExpr (last bgs)) bgs'
-    where bgs' = regroup (init bgs)
-          mainExpr :: BindGroup -> Expr
+programToExpr bgs = linkProgram (regroup (init bgs)) (mainExpr (last bgs))
+    where mainExpr :: BindGroup -> Expr
           mainExpr bg = case bindings bg of
                         [("@main", [([], Rhs e)])] -> e
                         _ -> error "Illegal program entry point"
+
+-- Top-level bindings are kept in an environment: a complete binary tree of
+-- pairs (\p -> p l r) whose leaves are the global values (initially I, which
+-- is never read; a leaf is filled before it is used). Each bind group becomes
+-- a closed function that takes the environment of the preceding groups and
+-- returns it with the group's values added; references to earlier globals
+-- become lookups in the environment it takes:
+--
+--   main' (gN (... (g2 (g1 I))))
+--     where gK = \@env -> let <group K, globals replaced by lookups in @env>
+--                         in <@env with group K added>
+--           main' = \@env -> <main, globals replaced by lookups in @env>
+--
+-- Each group is abstracted on its own, so the output size and the compile
+-- time are linear in the number of definitions. A lookup costs two
+-- reductions per tree level.
+linkProgram :: [BindGroup] -> Expr -> Expr
+linkProgram bgs main =
+    Ap (envFun main) (foldl (flip Ap) (Var "I") (map linkGroup bgs))
+    where globals = concat (map (map fst . bindings) bgs)
+          slots = zip globals [0..]
+          depth = treeDepth (length globals)
+          path i = case lookup i slots of
+                     Just n -> slotPath depth n
+                     Nothing -> error ("unknown global " ++ i)
+          linkGroup bg = envFun (Let bg (addGlobals (map fst (bindings bg))))
+          envFun e = Lambda ([PVar (stepName 0)],
+                             Rhs (useGlobals (freeVars e) e))
+          useGlobals vs e = foldr (\v -> substVar (getE (path v) (Var (stepName 0))) v)
+                                  e (vs `intersect` globals)
+          -- @env.1, @env.2, ... are @env with the group's values added
+          addGlobals is = foldr add (Var (stepName (length is))) (zip is [1..])
+              where add (i, n) e = letE (stepName n)
+                                    (putE (path i) (Var (stepName (n - 1))) (Var i)) e
+          stepName 0 = "@env"
+          stepName n = "@env." ++ show n
+
+letE :: Id -> Expr -> Expr -> Expr
+letE i v e = Let ([], [[(i, [([], Rhs v)])]]) e
+
+treeDepth :: Int -> Int
+treeDepth n = if n <= 2 then 1 else 1 + treeDepth ((n + 1) `div` 2)
+
+-- The path from the root to the n-th leaf; True means the right subtree.
+slotPath :: Int -> Int -> [Bool]
+slotPath depth n = [odd (n `div` (2 ^ j)) | j <- [depth - 1, depth - 2 .. 0]]
+
+getE :: [Bool] -> Expr -> Expr
+getE bs env = foldl (\e b -> Ap e (selector b)) env bs
+
+-- env is copied, so it must be a small expression.
+putE :: [Bool] -> Expr -> Expr -> Expr
+putE [] env v = v
+putE (False:bs) env v = pairE (putE bs (Ap env (selector False)) v)
+                              (Ap env (selector True))
+putE (True:bs) env v = pairE (Ap env (selector False))
+                             (putE bs (Ap env (selector True)) v)
+
+pairE :: Expr -> Expr -> Expr
+pairE l r = Lambda ([PVar "@p"], Rhs (ap (Var "@p") [l, r]))
+
+selector :: Bool -> Expr
+selector False = Var "K"
+selector True = Ap (Var "K") (Var "I")
 
 regroup :: [BindGroup] -> [BindGroup]
 regroup bgs = [([], [is]) | is <- iss]
