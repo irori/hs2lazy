@@ -1,14 +1,26 @@
 module PatComp (compilePatternMatch, patBindings) where
 import Data.List
-import Control.Monad hiding (ap)
-import Control.Monad.State hiding (ap)
+import Control.Monad (liftM, foldM)
 import Syntax
 import PPrint ()
 
-type PatComp = State Int
+-- A counter for fresh variable names.
+data PatComp a = PatComp (Int -> (a, Int))
+
+instance Functor PatComp where
+    fmap f m = m >>= return . f
+
+instance Applicative PatComp where
+    pure x = PatComp (\n -> (x, n))
+    mf <*> mx = mf >>= \f -> mx >>= return . f
+
+instance Monad PatComp where
+    PatComp c >>= f = PatComp (\n -> let (x, n') = c n; PatComp c' = f x
+                                     in c' n')
 
 compilePatternMatch :: Program -> Program
-compilePatternMatch pgm = evalState (pcProgram pgm) 0
+compilePatternMatch pgm = fst (c 0)
+    where PatComp c = pcProgram pgm
 
 pcProgram :: Program -> PatComp Program
 pcProgram = mapM pcBindGroup
@@ -195,14 +207,10 @@ isCovered grps = n == 0 || length grps == n
     where n = tyconNumCon $ conTycon $ fst $ head grps
 
 newVars :: Int -> PatComp [Id]
-newVars k = do n <- get
-               put (n+k)
-               return ['@':show (n+i) | i <- [1..k]]
+newVars k = PatComp (\n -> (['@':show (n+i) | i <- [1..k]], n+k))
 
 newVar :: PatComp Id
-newVar = do n <- get
-            put (n+1)
-            return $ '@':show (n+1)
+newVar = PatComp (\n -> ('@':show (n+1), n+1))
 
 makeIf :: (Expr, Expr) -> Expr -> Expr
 makeIf (c, e) e' = ap (Var "IF") [c, e, e']
