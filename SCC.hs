@@ -1,7 +1,6 @@
 module SCC (scc) where
-import Data.List (elemIndex)
 import Control.Monad (when)
-import Data.Array
+import qualified Map as M
 
 data SM s a = SM (s -> (a, s))
 
@@ -27,62 +26,58 @@ changeSM f = SM (\s -> f s)
 runSM :: s -> SM s a -> (a,s)
 runSM s0 (SM c) = c s0
 
-type SCC i a = SM (Int, Array i Int, [i], [[i]]) a
+type SCC a = SM (Int, M.Map Int Int, [Int], [[Int]]) a
 
-newId :: SCC i Int
+newId :: SCC Int
 newId = changeSM (\(i,m,s,r) -> (i+1, (i+1,m,s,r)))
 
-setId :: Ix i => i -> Int -> SCC i ()
-setId v i = updateSM (\(i',m,s,r) -> (i', m // [(v, i)], s, r))
+setId :: Int -> Int -> SCC ()
+setId v i = updateSM (\(i',m,s,r) -> (i', M.insert v i m, s, r))
 
-idof :: Ix i => i -> SCC i Int
-idof v = readSM (\(i,m,s,r) -> m!v)
+idof :: Int -> SCC Int
+idof v = readSM (\(i,m,s,r) -> maybe 0 id (M.lookup v m))
 
-push :: i -> SCC i ()
+push :: Int -> SCC ()
 push v = updateSM (\(i,m,s,r) -> (i,m,v:s,r))
 
-putComponents :: Ix i => i -> SCC i ()
-putComponents v = updateSM $ \(i,m,s,r) ->
+putComponents :: Int -> Int -> SCC ()
+putComponents n v = updateSM $ \(i,m,s,r) ->
                   let (c, _:s') = break (== v) s
                       r' = (v:c) : r
-                      m' = m // [(u, rangeSize (bounds m)) | u <- (v:c)]
+                      m' = foldr (\u -> M.insert u n) m (v:c)
                   in (i,m',s',r')
 
-adjId :: Ix i => Array i [i] -> i -> SCC i Int
-adjId adj v = do i <- idof v
-                 case i of 0 -> visit adj v
-                           n -> return n
+adjId :: Int -> M.Map Int [Int] -> Int -> SCC Int
+adjId n adj v = do i <- idof v
+                   case i of 0 -> visit n adj v
+                             i -> return i
 
-visit :: Ix i => Array i [i] -> i -> SCC i Int
-visit adj v = do nodeId <- newId
-                 setId v nodeId
-                 push v
-                 ids <- mapM (adjId adj) (adj!v)
-                 let minId = foldl min nodeId ids
-                 when (nodeId == minId) (putComponents v)
-                 return minId
+visit :: Int -> M.Map Int [Int] -> Int -> SCC Int
+visit n adj v = do nodeId <- newId
+                   setId v nodeId
+                   push v
+                   ids <- mapM (adjId n adj) (find v adj)
+                   let minId = foldl min nodeId ids
+                   when (nodeId == minId) (putComponents n v)
+                   return minId
 
-scc :: Eq a => [(a, [a])] -> [[a]]
-scc adj = map (map (vs !!)) (scc' adj')
-    where adj' = array (0, length adj - 1) (map toIndex adj)
-          toIndex (v, adjs) = (index v, map index adjs)
-          vs = map fst adj
-          index v = case elemIndex v vs of
-                    Just i -> i
-                    Nothing -> error "Illegal adjacency list"
+find :: Ord k => k -> M.Map k v -> v
+find k m = case M.lookup k m of
+           Just v -> v
+           Nothing -> error "SCC: cannot occur"
 
-scc' :: Ix i => Array i [i] -> [[i]]
-scc' adj = r
-    where (_, (_,_,_,r)) = runSM (0, idMap, [], []) sm
-          idMap = array (bounds adj) [(i, 0) | i <- range (bounds adj)]
-          sm = mapM (adjId adj) (range (bounds adj))
+-- scc nodes returns the strongly connected components of the graph whose
+-- nodes are (payload, key, keys of the neighbours). A component comes before
+-- the components it refers to. Neighbours that are not keys of any node are
+-- ignored.
+scc :: Ord k => [(a, k, [k])] -> [[a]]
+scc nodes = map (map (\i -> find i payloads)) (scc' (length nodes) adj)
+    where index = M.fromList (reverse (zip [k | (_, k, _) <- nodes] [0..]))
+          adj = M.fromList (zip [0..] [[i | k <- ks, Just i <- [M.lookup k index]]
+                                      | (_, _, ks) <- nodes])
+          payloads = M.fromList (zip [0..] [a | (a, _, _) <- nodes])
 
-{-
-adj = [('a', "fbg"), ('b', ""), ('c', "a"), ('d', "f"),
-       ('e', "d"), ('f', "e"), ('g', "cej"), ('h', "gi"),
-       ('i', "h"), ('j', "kml"), ('k', ""), ('l', "gm"), ('m', "l")]
-result = ["hi","almjcg","k","b","fde"]
-
-test = scc' (array ('a','m') adj) == result
-test2 = scc adj == result
--}
+scc' :: Int -> M.Map Int [Int] -> [[Int]]
+scc' n adj = r
+    where (_, (_,_,_,r)) = runSM (0, M.empty, [], []) sm
+          sm = mapM (adjId n adj) [0 .. n - 1]

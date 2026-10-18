@@ -5,6 +5,7 @@ import Syntax
 import qualified Parser as P
 import qualified Type as T
 import PatComp (patBindings)
+import qualified Map as M
 
 type TyconEnv = ([Tycon], [Synonym])
 type DataType = (TyconEnv, [Const])
@@ -89,12 +90,18 @@ makeBindGroup sigs bs = (expls, [impls])
                                Just sc -> Right (i, sc, alts)
                                Nothing -> Left (i, alts)
 
+-- Groups the clauses by name, in the order of the first clause of each name.
 collectBinds :: [(Id, Alt)] -> [Impl]
-collectBinds [] = []
-collectBinds bs = (id, map snd bs1) : rest
-    where (id, _) = head bs
-          (bs1, bs2) = partition ((== id) . fst) bs
-          rest = collectBinds bs2
+collectBinds bs = [(id, reverse (clausesOf id)) | id <- ids]
+    where ids = nub' M.empty (map fst bs)
+          clauses = foldl (\m (id, alt) -> M.insertWith (++) id [alt] m) M.empty bs
+          clausesOf id = case M.lookup id clauses of
+                    Just alts -> alts
+                    Nothing -> error "cannot occur"
+          nub' seen [] = []
+          nub' seen (id:ids)
+              | M.lookup id seen == Nothing = id : nub' (M.insert id () seen) ids
+              | otherwise = nub' seen ids
 
 anExpr :: DataType -> P.Expr -> Expr
 anExpr dt (P.Var i) = Var i

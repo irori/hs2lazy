@@ -1,4 +1,4 @@
-SRC = Lexer.hs Parser.hs Syntax.hs PPrint.hs Static.hs SCC.hs \
+SRC = Lexer.hs Parser.hs Syntax.hs PPrint.hs Static.hs SCC.hs Map.hs \
 	Type.hs PatComp.hs Compiler.hs Optimizer.hs Builtin.hs Main.hs
 
 GHCFLAGS =

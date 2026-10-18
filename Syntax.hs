@@ -1,6 +1,6 @@
 module Syntax where
 import Data.Char(chr, ord)
-import Data.List(find, nub, union, intersect, (\\))
+import Data.List(find, nub, union, (\\))
 import SCC
 
 type Id  = String
@@ -395,9 +395,4 @@ instance Show SKI where
 --                              showsPrec 0 e1 . (' ':) . showsPrec 1 e2
 
 dependency :: [Impl] -> [[Impl]]
-dependency bs = (map . map) (\v -> (v, lookup' v bs)) (reverse vss)
-    where vs = map fst bs
-          vss = scc [(v, fvAlts alts `intersect` vs) | (v, alts) <- bs]
-          lookup' key xs = case lookup key xs of
-                           Just x -> x
-                           Nothing -> error "cannot occur"
+dependency bs = reverse (scc [(b, v, fvAlts alts) | b@(v, alts) <- bs])

@@ -13,6 +13,7 @@ module Type where
 import Data.List(nub, (\\), intersect, union, partition)
 import Control.Monad(msum)
 import Syntax
+import qualified Map as M
 
 enumId  :: Int -> Id
 enumId n = "v" ++ show n
@@ -200,51 +201,11 @@ newtype TI a = TI (TSubst -> Int -> (TSubst, Int, a))
 
 -- The substitution built up during inference. It is triangular: a bound type
 -- can contain other bound variables, so applying it follows the bindings.
--- Extending it adds new bindings and does not rewrite the existing ones. It
--- is an AVL tree keyed by the variable name.
-data TSubst = TNil | TNode Int TSubst Id Type TSubst
-
-lookupT :: Id -> TSubst -> Maybe Type
-lookupT v TNil = Nothing
-lookupT v (TNode _ l k t r)
-    | v == k    = Just t
-    | v < k     = lookupT v l
-    | otherwise = lookupT v r
-
-insertT :: Id -> Type -> TSubst -> TSubst
-insertT v t TNil = TNode 1 TNil v t TNil
-insertT v t n@(TNode _ l k t' r)
-    | v == k    = TNode (heightT n) l k t r
-    | v < k     = balanceT (insertT v t l) k t' r
-    | otherwise = balanceT l k t' (insertT v t r)
-
-heightT :: TSubst -> Int
-heightT TNil = 0
-heightT (TNode h _ _ _ _) = h
-
-nodeT :: TSubst -> Id -> Type -> TSubst -> TSubst
-nodeT l k t r = TNode (1 + max (heightT l) (heightT r)) l k t r
-
-balanceT :: TSubst -> Id -> Type -> TSubst -> TSubst
-balanceT l k t r
-    | hl > hr + 1 = case l of
-                      TNode _ ll lk lt lr
-                          | heightT ll >= heightT lr -> nodeT ll lk lt (nodeT lr k t r)
-                          | otherwise -> rotateLR ll lk lt lr
-    | hr > hl + 1 = case r of
-                      TNode _ rl rk rt rr
-                          | heightT rr >= heightT rl -> nodeT (nodeT l k t rl) rk rt rr
-                          | otherwise -> rotateRL rl rk rt rr
-    | otherwise   = nodeT l k t r
-    where hl = heightT l
-          hr = heightT r
-          rotateLR ll lk lt (TNode _ ml mk mt mr) =
-              nodeT (nodeT ll lk lt ml) mk mt (nodeT mr k t r)
-          rotateRL (TNode _ ml mk mt mr) rk rt rr =
-              nodeT (nodeT l k t ml) mk mt (nodeT mr rk rt rr)
+-- Extending it adds new bindings and does not rewrite the existing ones.
+type TSubst = M.Map Id Type
 
 applyT :: TSubst -> Type -> Type
-applyT s (TVar u@(Tyvar v _)) = case lookupT v s of
+applyT s (TVar u@(Tyvar v _)) = case M.lookup v s of
                                   Just t  -> applyT s t
                                   Nothing -> TVar u
 applyT s (TAp l r) = TAp (applyT s l) (applyT s r)
@@ -256,7 +217,7 @@ applyPredT s (IsIn c t) = IsIn c (applyT s t)
 -- An ordinary (idempotent) substitution that agrees with the triangular one
 -- on the given variables.
 substFor :: TSubst -> [Tyvar] -> Subst
-substFor s vs = [(u, applyT s t) | u@(Tyvar v _) <- vs, Just t <- [lookupT v s]]
+substFor s vs = [(u, applyT s t) | u@(Tyvar v _) <- vs, Just t <- [M.lookup v s]]
 
 instance Functor TI where
   fmap f m = m >>= return . f
@@ -274,7 +235,7 @@ instance MonadFail TI where
   fail = error
 
 runTI       :: TI a -> a
-runTI (TI f) = x where (s,n,x) = f TNil 0
+runTI (TI f) = x where (s,n,x) = f M.empty 0
 
 getSubstFor :: [Tyvar] -> TI Subst
 getSubstFor vs = TI (\s n -> (s, n, substFor s vs))
@@ -289,7 +250,7 @@ unify t1 t2 = do s <- TI (\s n -> (s, n, s))
 
 -- The bindings of u must be for variables that s does not bind.
 extendT :: Subst -> TSubst -> TSubst
-extendT u s = foldr (\(Tyvar v _, t) -> insertT v t) s u
+extendT u s = foldr (\(Tyvar v _, t) -> M.insert v t) s u
 
 newTVar    :: Kind -> TI Type
 newTVar k   = TI (\s n -> let v = Tyvar (enumId n) k
