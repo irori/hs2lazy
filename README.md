@@ -50,4 +50,6 @@ Or simply,
 
 ## License
 
-Type.hs is based on [Typing Haskell in Haskell](http://web.cecs.pdx.edu/~mpj/thih/). See Lisence.thih for the license of it.
+hs2lazy is distributed under the BSD 3-Clause License. See LICENSE for details.
+
+Type.hs is based on [Typing Haskell in Haskell](http://web.cecs.pdx.edu/~mpj/thih/), which is also distributed under a BSD-style license. See License.thih for the license of it.
