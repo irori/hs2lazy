@@ -655,7 +655,6 @@ preludeAssumptions = [
  "||" :>: (toScheme (tBool `fn` tBool `fn` tBool)),
  "ord":>: (toScheme (tChar `fn` tInt)),
  "chr":>: (toScheme (tInt `fn` tChar)),
- "++" :>: (quantifyAll' (list a `fn` list a `fn` list a)),
  "."  :>: (quantifyAll' ((b `fn` c) `fn` (a `fn` b) `fn` a `fn` c)),
  "error" :>: (quantifyAll' (list tChar `fn` a)),
  "hGetContents" :>: (toScheme (tInt `fn` list tChar)),

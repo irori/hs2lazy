@@ -40,6 +40,10 @@ showString = (++)
 ($) :: (a -> b) -> a -> b
 ($) f x = f x
 
+(++) :: [a] -> [a] -> [a]
+(++) [] ys = ys
+(++) (x:xs) ys = x : (xs ++ ys)
+
 fst :: (a, b) -> a
 fst (a, b) = a
 
