@@ -15,6 +15,12 @@ Lexer.hs: Lexer.x
 
 clean:
 	rm -f *.o *.hi hs2lazy hs2lazy.exe
+	rm -rf tests/out
 
 examples: hs2lazy
 	make -C examples
+
+test: hs2lazy
+	tests/run_tests tests/*.hs
+
+.PHONY: all examples clean test

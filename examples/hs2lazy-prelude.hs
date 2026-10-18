@@ -185,7 +185,7 @@ fromStream :: Stream -> String
 fromStream (Stream c cs) = if 256 <= ord c then [] else c : fromStream cs
 
 toStream :: String -> Stream
-toStream [] = Stream '\n' $ Stream eof (toStream [])
+toStream [] = Stream eof (toStream [])
 toStream (c:cs) = Stream c (toStream cs)
 
 putStr :: String -> Stream -> Stream

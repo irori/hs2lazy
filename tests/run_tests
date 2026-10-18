@@ -1,0 +1,16 @@
+#!/bin/sh
+# Usage: tests/run_tests TEST.hs ...
+
+status=0
+for t in "$@"
+do
+    name=${t%.hs}
+    if ./hs2lazy examples/hs2lazy-prelude.hs "$t" | lazyk | diff -u "$name.out" -
+    then
+        echo "PASS $name"
+    else
+        echo "FAIL $name"
+        status=1
+    fi
+done
+exit $status

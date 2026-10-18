@@ -1,2 +1,4 @@
 *.hi
 *.o
+/hs2lazy
+examples/*.lazy
