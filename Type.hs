@@ -196,7 +196,67 @@ scEntail ce ps p = any (p `elem`) (map (bySuper ce) ps)
 
 
 -- Type inference monad
-newtype TI a = TI (Subst -> Int -> (Subst, Int, a))
+newtype TI a = TI (TSubst -> Int -> (TSubst, Int, a))
+
+-- The substitution built up during inference. It is triangular: a bound type
+-- can contain other bound variables, so applying it follows the bindings.
+-- Extending it adds new bindings and does not rewrite the existing ones. It
+-- is an AVL tree keyed by the variable name.
+data TSubst = TNil | TNode Int TSubst Id Type TSubst
+
+lookupT :: Id -> TSubst -> Maybe Type
+lookupT v TNil = Nothing
+lookupT v (TNode _ l k t r)
+    | v == k    = Just t
+    | v < k     = lookupT v l
+    | otherwise = lookupT v r
+
+insertT :: Id -> Type -> TSubst -> TSubst
+insertT v t TNil = TNode 1 TNil v t TNil
+insertT v t n@(TNode _ l k t' r)
+    | v == k    = TNode (heightT n) l k t r
+    | v < k     = balanceT (insertT v t l) k t' r
+    | otherwise = balanceT l k t' (insertT v t r)
+
+heightT :: TSubst -> Int
+heightT TNil = 0
+heightT (TNode h _ _ _ _) = h
+
+nodeT :: TSubst -> Id -> Type -> TSubst -> TSubst
+nodeT l k t r = TNode (1 + max (heightT l) (heightT r)) l k t r
+
+balanceT :: TSubst -> Id -> Type -> TSubst -> TSubst
+balanceT l k t r
+    | hl > hr + 1 = case l of
+                      TNode _ ll lk lt lr
+                          | heightT ll >= heightT lr -> nodeT ll lk lt (nodeT lr k t r)
+                          | otherwise -> rotateLR ll lk lt lr
+    | hr > hl + 1 = case r of
+                      TNode _ rl rk rt rr
+                          | heightT rr >= heightT rl -> nodeT (nodeT l k t rl) rk rt rr
+                          | otherwise -> rotateRL rl rk rt rr
+    | otherwise   = nodeT l k t r
+    where hl = heightT l
+          hr = heightT r
+          rotateLR ll lk lt (TNode _ ml mk mt mr) =
+              nodeT (nodeT ll lk lt ml) mk mt (nodeT mr k t r)
+          rotateRL (TNode _ ml mk mt mr) rk rt rr =
+              nodeT (nodeT l k t ml) mk mt (nodeT mr rk rt rr)
+
+applyT :: TSubst -> Type -> Type
+applyT s (TVar u@(Tyvar v _)) = case lookupT v s of
+                                  Just t  -> applyT s t
+                                  Nothing -> TVar u
+applyT s (TAp l r) = TAp (applyT s l) (applyT s r)
+applyT s t         = t
+
+applyPredT :: TSubst -> Pred -> Pred
+applyPredT s (IsIn c t) = IsIn c (applyT s t)
+
+-- An ordinary (idempotent) substitution that agrees with the triangular one
+-- on the given variables.
+substFor :: TSubst -> [Tyvar] -> Subst
+substFor s vs = [(u, applyT s t) | u@(Tyvar v _) <- vs, Just t <- [lookupT v s]]
 
 instance Functor TI where
   fmap f m = m >>= return . f
@@ -214,18 +274,22 @@ instance MonadFail TI where
   fail = error
 
 runTI       :: TI a -> a
-runTI (TI f) = x where (s,n,x) = f nullSubst 0
+runTI (TI f) = x where (s,n,x) = f TNil 0
 
-getSubst   :: TI Subst
-getSubst    = TI (\s n -> (s,n,s))
+getSubstFor :: [Tyvar] -> TI Subst
+getSubstFor vs = TI (\s n -> (s, n, substFor s vs))
+
+getApplyPred :: TI (Pred -> Pred)
+getApplyPred = TI (\s n -> (s, n, applyPredT s))
 
 unify      :: Type -> Type -> TI ()
-unify t1 t2 = do s <- getSubst
-                 u <- mgu (apply s t1) (apply s t2)
-                 extSubst u
+unify t1 t2 = do s <- TI (\s n -> (s, n, s))
+                 u <- mgu (applyT s t1) (applyT s t2)
+                 TI (\s n -> (extendT u s, n, ()))
 
-extSubst   :: Subst -> TI ()
-extSubst s' = TI (\s n -> (s'@@s, n, ()))
+-- The bindings of u must be for variables that s does not bind.
+extendT :: Subst -> TSubst -> TSubst
+extendT u s = foldr (\(Tyvar v _, t) -> insertT v t) s u
 
 newTVar    :: Kind -> TI Type
 newTVar k   = TI (\s n -> let v = Tyvar (enumId n) k
@@ -355,7 +419,7 @@ tiExpr ce env (ESign e sc) =
     do (qs :=> t)   <- freshInst sc
        (ps, te, e') <- tiExpr ce env e
        unify te t
-       s          <- getSubst
+       s          <- getSubstFor (tv qs `union` tv t `union` tv env `union` tv ps)
        let qs' = apply s qs
            t'  = apply s t
            fs  = tv (apply s env)
@@ -460,16 +524,18 @@ defaultSubst    = withDefaults (\vps ts -> zip (map fst vps) ts)
 
 data ResolveEnv = ResolveEnv { reParam :: [(Pred, Expr)],
                                reRec   :: [(Id, Expr)],
-                               reSubst :: Subst,
+                               reApply :: Pred -> Pred,
                                reClass :: ClassEnv }
 
-resolve :: ClassEnv -> Subst -> [(Id, [Pred])] -> [Pred] -> [Alt] -> [Alt]
-resolve ce s recs ps alts = map resolveAlt alts
+-- ap applies the current substitution to a predicate.
+resolve :: ClassEnv -> (Pred -> Pred) -> [(Id, [Pred])] -> [Pred] -> [Alt]
+        -> [Alt]
+resolve ce ap recs ps alts = map resolveAlt alts
     where dictVars = [c ++ '#' : v | IsIn c (TVar (Tyvar v _)) <- ps]
           env = ResolveEnv { reParam = zip ps (map Var dictVars),
                              reRec = [(i, foldl Ap (Var i) (map ClassPH ps))
                                       | (i, ps) <- recs],
-                             reSubst = s,
+                             reApply = ap,
                              reClass = ce }
           dictParams = map PVar dictVars
           resolveAlt (pats, rhs) = (dictParams ++ pats, resolveRhs env rhs)
@@ -504,7 +570,7 @@ resolveExpr re e@(ClassPH p@(IsIn _ v)) =
                 case resolveSuper re pes p' of
                   Just e' -> e'
                   Nothing -> e
-    where p' = apply (reSubst re) p
+    where p' = reApply re p
           pes = [pe | pe@(IsIn _ v', _) <- reParam re, v == v']
 
 resolveSuper :: ResolveEnv -> [(Pred, Expr)] -> Pred -> Maybe Expr
@@ -526,14 +592,16 @@ tiExpl :: ClassEnv -> Env -> Expl -> TI ([Pred], Expl)
 tiExpl ce env (i, sc, alts)
         = do (qs :=> t)  <- freshInst sc
              (ps, alts') <- tiAlts ce env alts t
-             s           <- getSubst
+             s           <- getSubstFor (tv qs `union` tv t `union` tv env
+                                         `union` tv ps)
+             ap          <- getApplyPred
              let qs'     = apply s qs
                  t'      = apply s t
                  fs      = tv (apply s env)
                  gs      = tv t' \\ fs
                  sc'     = quantify gs (qs' :=> t')
                  ps'     = filter (not . entail ce qs') (apply s ps)
-                 alts''  = resolve ce s [] qs' alts'
+                 alts''  = resolve ce ap [] qs' alts'
              (ds, rs)   <- split ce fs gs ps'
              if sc /= sc' then
                  fail ("signature too general: expected" ++ show sc
@@ -557,8 +625,10 @@ tiImpls ce env bs =
            env'  = extendRec env (zip is ts)
            altss = map snd bs
        pssass <- sequence (zipWith (tiAlts ce env') altss ts)
-       s      <- getSubst
-       let ps'     = apply s (concat (map fst pssass))
+       let ps = concat (map fst pssass)
+       s      <- getSubstFor (tv ps `union` tv ts `union` tv env)
+       ap     <- getApplyPred
+       let ps'     = apply s ps
            ts'     = apply s ts
            fs      = tv (apply s env)
            vss     = map tv ts'
@@ -568,13 +638,13 @@ tiImpls ce env bs =
            let gs'    = gs \\ tv rs
                scs    = map (quantify gs' . ([] :=>)) ts'
                recenv = zip is (repeat [])
-               altss' = map (resolve ce s recenv [] . snd) pssass
+               altss' = map (resolve ce ap recenv [] . snd) pssass
                bs'    = zip is altss'
            in return (ds ++ rs, zipWith (:>:) is scs, bs')
          else
            let scs    = map (quantify gs . (rs :=>)) ts'
                recenv = zip is (repeat rs)
-               altss' = map (resolve ce s recenv rs . snd) pssass
+               altss' = map (resolve ce ap recenv rs . snd) pssass
                bs'    = zip is altss'
            in return (ds, zipWith (:>:) is scs, bs')
 
@@ -598,7 +668,7 @@ tiSeq ti ce env (bs:bss) = do (ps, as, bs')   <- ti ce env bs
 tiProgram :: ClassEnv -> [Assump] -> Program -> ([Assump], Program)
 tiProgram ce as bgs = runTI $
                       do (ps, as', bgs') <- tiSeq tiBindGroup ce (makeEnv as) bgs
-                         s         <- getSubst
+                         s         <- getSubstFor (tv ps `union` tv as')
                          rs        <- reduce ce (apply s ps)
                          s'        <- defaultSubst ce [] rs
                          return (apply (s'@@s) as', bgs')

@@ -251,7 +251,7 @@ anInstDecl dt@(tce,_) (ctx, id, t, decls) ce =
 
 makeDict :: ClassEnv -> [Pred] -> Pred -> Id -> [Id] -> Impl
 makeDict ce ps pred dictid bounded = (dictid, alts)
-    where alts = T.resolve ce [] [] ps [([], Rhs expr)]
+    where alts = T.resolve ce id [] ps [([], Rhs expr)]
           expr = tuple (supers ++ methods)
           supers = superDict ce pred
           methods = methodDict ce ps pred dictid bounded
