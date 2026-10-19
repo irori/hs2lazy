@@ -301,6 +301,11 @@ builtins = [
  ("U", SLit $ LitStr "``s``s`ks``s``s`ksk`k``si`kk`k``si`k`ki"),
  ("cons", SLit $ LitStr "``s``s`ks``s`kk``s`ks``s`k`sik`kk"),
  ("nil", SLit $ LitStr "`kk"),
+ -- `&con q p k` is the Scott encoding of a constructor that has `k` fields,
+ -- `p` constructors before it and `q` constructors after it in its type:
+ -- `\a1..ak f1..fn -> f(p+1) a1..ak`, where `n = p+1+q`.
+ -- `lazyk` recognizes this exact term.
+ ("&con", SLit $ LitStr "``s``s`ks``s`k`s`ks``s`k`s`k`s``si`k``s``s`ks``s`kk``s`ksk`k``s``s`ks``s`kks`kk``s`k`s`kk``s`k`s``s`ks``s`kk``si`kk``s`kk``s`ks``s`kk``si`kk`k`k`ki"),
  ("IF", SVar "i"),
  ("ord", SVar "i"),
  ("chr", SVar "i")]

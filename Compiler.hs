@@ -88,10 +88,13 @@ expandCon (Ap e1 e2) = Ap (expandCon e1) (expandCon e2)
 expandCon (Let bg e) = Let (expandConBG bg) (expandCon e)
 expandCon (Lambda (vs, Rhs e)) = Lambda (vs, Rhs (expandCon e))
 expandCon (ESign e sc) = (ESign (expandCon e) sc)
-expandCon (Con con) = Lambda ([PVar v | v <- as++fs], Rhs body)
-    where as = ["@a" ++ show i | i <- [1..conArity con]]
-          fs = ["@f" ++ show i | i <- [1..(tyconNumCon $ conTycon con)]]
-          body = ap (Var $ fs !! (tag - 1)) [Var v | v <- as]
+-- A constructor is &con q p k, where k is its arity and p and q are the
+-- numbers of constructors before and after it. &con builds the Scott
+-- encoding from them (see Builtin), and lazyk replaces it with a native
+-- combinator.
+expandCon (Con con) = ap (Var "&con") (map (Lit . LitInt) [n - tag, tag - 1, k])
+    where k = conArity con
+          n = tyconNumCon $ conTycon con
           tag = if conTag con < 1 then error ("bad tag " ++ conName con) else conTag con
 
 expandConBG :: BindGroup -> BindGroup
