@@ -2,6 +2,8 @@ module Parser where
 import Control.Monad (liftM)
 import ParserLib
 import Lexer
+import Data.Char (isUpper)
+import qualified Map as M
 
 data TopDecl = Decl Decl
              | DataDecl (Context, String, [String], [Constr])
@@ -18,6 +20,7 @@ type Context = [(String, Type)] -- Eq a : [("Eq", TyVar "a")]
 data Decl = VarDecl (String, [Pat], Rhs)
           | PatBind (Pat, Rhs)
           | SigDecl ([String], Context, Type)
+          | FixDecl (Fixity, [String])
             deriving Show
 
 data Rhs = Rhs Expr [Decl]
@@ -41,6 +44,7 @@ data Expr = Var String
           | Lambda [Pat] Expr
           | ESign Expr Context Type
           | Case Expr [(Pat, Rhs)]
+          | Infix [InfixItem Expr]
             deriving Show
 
 data Pat = PVar String
@@ -51,9 +55,23 @@ data Pat = PVar String
          | PStr String
          | AsPat String Pat
          | Wildcard
+         | PInfix [InfixItem Pat]
            deriving Show
 
+-- An infix expression or pattern is parsed as a flat list of items, and
+-- grouped by resolveFixities after all fixity declarations are known.
+data InfixItem a = Operand a
+                 | Operator String
+                 | Negation
+                   deriving Show
+
 data Fixity = InfixN Int | InfixL Int | InfixR Int
+              deriving Show
+
+-- A qualifier of a list comprehension.
+data Qual = QGen Pat Expr
+          | QLet [Decl]
+          | QGuard Expr
 
 type HsParser a = Parser a
 
@@ -64,7 +82,8 @@ program :: HsParser [TopDecl]
 program = braceList topdecl
 
 topdecl :: HsParser TopDecl
-topdecl = datadecl <|> typedecl <|> classdecl <|> instdecl <|> liftM Decl decl <|> impdecl
+topdecl = datadecl <|> newtypedecl <|> typedecl <|> classdecl <|> instdecl
+      <|> liftM Decl decl <|> impdecl
 
 impdecl :: HsParser TopDecl
 impdecl = do tokenImport
@@ -79,6 +98,13 @@ datadecl = do tokenData
               tokenEq
               cs <- constrs
               return (DataDecl (ctx, c, vs, cs))
+
+newtypedecl :: HsParser TopDecl
+newtypedecl = do tokenNewtype
+                 (ctx, (c, vs)) <- context_simpletype
+                 tokenEq
+                 cs <- constr
+                 return (DataDecl (ctx, c, vs, [cs]))
 
 typedecl :: HsParser TopDecl
 typedecl = do tokenType
@@ -131,7 +157,12 @@ gendecl :: HsParser Decl
 gendecl = do vs <- try varsCoco
              (ctx, t) <- context_type
              return (SigDecl (vs, ctx, t))
-   -- <|> fixity
+      <|> do f <- (tokenInfixl >> return InfixL) <|> (tokenInfixr >> return InfixR)
+                  <|> (tokenInfix >> return InfixN)
+             n <- option 9 litInt
+             ops <- sepBy1 op tokenComma
+             return (FixDecl (f n, ops))
+    where op = varsym <|> consym <|> backquoted (varid <|> conid)
 
 whereList :: HsParser a -> HsParser [a]
 whereList p = option [] (do { tokenWhere; braceList p })
@@ -241,35 +272,32 @@ expr = do e <- opExp
                         return (ESign e ctx t)
 
 opExp :: HsParser Expr
-opExp = infixExp qop exp10
+opExp = liftM (infixItems Infix) (opItems qop (many negation) exp10)
+    where negation = do { minus; return Negation }
 
-qop :: HsParser (String, Expr -> Expr -> Expr)
+qop :: HsParser String
 qop = qvarop <|> qconop
 
-qvarop :: HsParser (String, Expr -> Expr -> Expr)
-qvarop = do { op <- varsym; return (op, ap2 (Var op)) }
+qvarop :: HsParser String
+qvarop = varsym <|> backquoted varid
 
-qconop :: HsParser (String, Expr -> Expr -> Expr)
-qconop = do { op <- consym; return (op, ap2 (Con op)) }
+qconop :: HsParser String
+qconop = consym <|> backquoted conid
 
--- Parses operands separated by operators, and groups them by the fixities of
--- the operators (Haskell 2010 Report, section 10.6).
-infixExp :: HsParser (String, a -> a -> a) -> HsParser a -> HsParser a
-infixExp op operand =
-    do e <- operand
-       oes <- many (do { (o, f) <- op; e' <- operand; return (fixity o, f, e') })
-       case resolve (InfixN (-1)) e oes of
-         Just (e', []) -> return e'
-         _ -> fail "ambiguous infix expression"
-    where resolve f1 e1 [] = Just (e1, [])
-          resolve f1 e1 oes@((f2, op2, e2) : oes')
-              | prec1 == prec2 && (not (sameAssoc f1 f2) || isNonfix f1) = Nothing
-              | prec1 > prec2 || (prec1 == prec2 && isLeftfix f1) = Just (e1, oes)
-              | otherwise = case resolve f2 e2 oes' of
-                              Just (r, rest) -> resolve f1 (op2 e1 r) rest
-                              Nothing -> Nothing
-              where prec1 = precedence f1
-                    prec2 = precedence f2
+-- Operands separated by operators, each operand preceded by what prefix
+-- parses (negations). An operator is consumed only if an operand follows it,
+-- so that a left section (e op) can be recognized.
+opItems :: HsParser String -> HsParser [InfixItem a] -> HsParser a
+        -> HsParser [InfixItem a]
+opItems op prefix operand =
+    do x <- item
+       xs <- many (try (do { o <- op; y <- item; return (Operator o : y) }))
+       return (x ++ concat xs)
+    where item = do { ps <- prefix; e <- operand; return (ps ++ [Operand e]) }
+
+infixItems :: ([InfixItem a] -> a) -> [InfixItem a] -> a
+infixItems f [Operand e] = e
+infixItems f items = f items
 
 exp10 :: HsParser Expr
 exp10 = do tokenLambda
@@ -295,11 +323,65 @@ aexp = do { i <- qvar; return (Var i) }
    <|> do { i <- litInt; return (LitInt i) }
    <|> do { c <- litChar; return (LitChar c) }
    <|> do { s <- litStr; return (LitStr s) }
-   <|> do es <- parenList expr
-          if length es == 1 then return (head es) else return (Tuple es)
-   <|> do es <- bracketList expr
-          return (foldr cons (Con "[]") es)
-   -- まだいろいろ足りない
+   <|> do { tokenLParen; parenExp }
+   <|> do { tokenLBracket; bracketExp }
+
+-- After "(": a section, a parenthesized expression, or a tuple.
+parenExp :: HsParser Expr
+parenExp = do { tokenRParen; return (Tuple []) }
+       <|> do o <- qopNotMinus
+              e <- opExp
+              tokenRParen
+              return (Lambda [PVar "@sec"] (ap2 (opExpr o) (Var "@sec") e))
+       <|> do e <- expr
+              do { o <- qop; tokenRParen; return (Ap (opExpr o) e) }
+                <|> do es <- many (tokenComma >> expr)
+                       tokenRParen
+                       return (if null es then e else Tuple (e : es))
+    where qopNotMinus = try (do { o <- qop; if o == "-" then fail "" else return o })
+
+-- After "[": a list, an arithmetic sequence, or a list comprehension.
+bracketExp :: HsParser Expr
+bracketExp = do { tokenRBracket; return (Con "[]") }
+         <|> do e1 <- expr
+                do { tokenDotDot; enumFrom' "enumFrom" [e1] }
+                  <|> do tokenBar
+                         qs <- sepBy1 qual tokenComma
+                         tokenRBracket
+                         return (listComp e1 qs)
+                  <|> do tokenComma
+                         e2 <- expr
+                         do { tokenDotDot; enumFrom' "enumFromThen" [e1, e2] }
+                           <|> do es <- many (tokenComma >> expr)
+                                  tokenRBracket
+                                  return (foldr cons (Con "[]") (e1 : e2 : es))
+                  <|> do { tokenRBracket; return (cons e1 (Con "[]")) }
+    -- [e1 ..] or [e1 .. e3], after ".."
+    where enumFrom' f es = do { tokenRBracket; return (bltinApp f es) }
+                       <|> do e3 <- expr
+                              tokenRBracket
+                              return (bltinApp (f ++ "To") (es ++ [e3]))
+
+qual :: HsParser Qual
+qual = do p <- try (do { p <- pat; tokenLArrow; return p })
+          e <- expr
+          return (QGen p e)
+   <|> do tokenLet
+          ds <- decls
+          option (QLet ds) (do { tokenIn; e <- expr; return (QGuard (Let ds e)) })
+   <|> liftM QGuard expr
+
+-- The translation of list comprehensions (Haskell 98 Report, section 3.11).
+listComp :: Expr -> [Qual] -> Expr
+listComp e [] = cons e (Con "[]")
+listComp e (QGuard b : qs) = bltinApp "IF" [b, listComp e qs, Con "[]"]
+listComp e (QLet ds : qs) = Let ds (listComp e qs)
+listComp e (QGen p@(PVar _) l : qs) =
+    bltinApp "concatMap" [Lambda [p] (listComp e qs), l]
+listComp e (QGen p l : qs) = bltinApp "concatMap" [ok, l]
+    where ok = Lambda [PVar "@lc"]
+                      (Case (Var "@lc") [(p, Rhs (listComp e qs) []),
+                                         (Wildcard, Rhs (Con "[]") [])])
 
 alts :: HsParser [(Pat, Rhs)]
 alts = braceList alt
@@ -329,7 +411,11 @@ guard sep = do tokenBar
 -- patterns
 
 funlhs :: HsParser (String, [Pat])
-funlhs = do v <- var
+funlhs = try (do p1 <- opPat
+                 v <- qvarop
+                 p2 <- opPat
+                 return (v, [p1, p2]))
+     <|> do v <- var
             ps <- many apat
             return (v, ps)
 
@@ -337,10 +423,7 @@ pat :: HsParser Pat
 pat = opPat
 
 opPat :: HsParser Pat
-opPat = infixExp qconopPat pat10
-
-qconopPat :: HsParser (String, Pat -> Pat -> Pat)
-qconopPat = do { op <- consym; return (op, \l r -> PCon op [l, r]) }
+opPat = liftM (infixItems PInfix) (opItems qconop (return []) pat10)
 
 pat10 :: HsParser Pat
 pat10 = do c <- gcon
@@ -407,33 +490,108 @@ varsym = token' test
     where test (TokenOp id) = Just id
           test _            = Nothing
 
--- fixity and precedence are now hardcoded
-fixity :: String -> Fixity
-fixity "."  = InfixR 9
-fixity "!!" = InfixL 9
-fixity "^"  = InfixR 8
-fixity "^^" = InfixR 8
-fixity "**" = InfixR 8
-fixity "*"  = InfixL 7
-fixity "/"  = InfixL 7
-fixity "+"  = InfixL 6
-fixity "-"  = InfixL 6
-fixity ":"  = InfixR 5
-fixity "++" = InfixR 5
-fixity "==" = InfixN 4
-fixity "/=" = InfixN 4
-fixity "<"  = InfixN 4
-fixity "<=" = InfixN 4
-fixity ">=" = InfixN 4
-fixity ">"  = InfixN 4
-fixity "&&" = InfixR 3
-fixity "||" = InfixR 2
-fixity ">>" = InfixL 1
-fixity ">>="= InfixL 1
-fixity "=<<"= InfixR 1
-fixity "$"  = InfixR 0
-fixity "$!" = InfixR 0
-fixity _    = InfixL 9
+minus :: HsParser ()
+minus = token' test
+    where test (TokenOp "-") = Just ()
+          test _             = Nothing
+
+backquoted :: HsParser String -> HsParser String
+backquoted p = try (between tokenBackquote tokenBackquote p)
+
+-----------------------------------------------------------------------------
+-- fixity resolution
+
+type FixityEnv = M.Map String Fixity
+
+-- The fixities declared at the top level and in class declarations. Other
+-- operators are infixl 9, except ":", which is built-in syntax.
+fixityEnv :: [TopDecl] -> FixityEnv
+fixityEnv tds = M.fromList ((":", InfixR 5) :
+                            [(o, f) | FixDecl (f, os) <- ds, o <- os])
+    where ds = [d | Decl d <- tds] ++ concat [ds | ClassDecl (_, _, _, ds) <- tds]
+
+fixity :: FixityEnv -> String -> Fixity
+fixity fe o = case M.lookup o fe of
+                Just f -> f
+                Nothing -> InfixL 9
+
+resolveFixities :: [TopDecl] -> [TopDecl]
+resolveFixities tds = map (fixTopDecl (fixityEnv tds)) tds
+
+fixTopDecl :: FixityEnv -> TopDecl -> TopDecl
+fixTopDecl fe (Decl d) = Decl (fixDecl fe d)
+fixTopDecl fe (ClassDecl (ctx, c, t, ds)) = ClassDecl (ctx, c, t, map (fixDecl fe) ds)
+fixTopDecl fe (InstDecl (ctx, c, t, ds)) = InstDecl (ctx, c, t, map (fixDecl fe) ds)
+fixTopDecl fe td = td
+
+fixDecl :: FixityEnv -> Decl -> Decl
+fixDecl fe (VarDecl (v, ps, r)) = VarDecl (v, map (fixPat fe) ps, fixRhs fe r)
+fixDecl fe (PatBind (p, r)) = PatBind (fixPat fe p, fixRhs fe r)
+fixDecl fe d = d
+
+fixRhs :: FixityEnv -> Rhs -> Rhs
+fixRhs fe (Rhs e ds) = Rhs (fixExpr fe e) (map (fixDecl fe) ds)
+fixRhs fe (Guarded gs ds) =
+    Guarded [(fixExpr fe g, fixExpr fe e) | (g, e) <- gs] (map (fixDecl fe) ds)
+
+fixExpr :: FixityEnv -> Expr -> Expr
+fixExpr fe (Tuple es) = Tuple (map (fixExpr fe) es)
+fixExpr fe (Ap e1 e2) = Ap (fixExpr fe e1) (fixExpr fe e2)
+fixExpr fe (Let ds e) = Let (map (fixDecl fe) ds) (fixExpr fe e)
+fixExpr fe (Lambda ps e) = Lambda (map (fixPat fe) ps) (fixExpr fe e)
+fixExpr fe (ESign e ctx t) = ESign (fixExpr fe e) ctx t
+fixExpr fe (Case e as) = Case (fixExpr fe e) [(fixPat fe p, fixRhs fe r) | (p, r) <- as]
+fixExpr fe (Infix items) = resolveInfix fe (\o -> ap2 (opExpr o))
+                                        (Ap (Var "negate")) (fixItems (fixExpr fe) items)
+fixExpr fe e = e
+
+fixPat :: FixityEnv -> Pat -> Pat
+fixPat fe (PCon c ps) = PCon c (map (fixPat fe) ps)
+fixPat fe (PTuple ps) = PTuple (map (fixPat fe) ps)
+fixPat fe (AsPat v p) = AsPat v (fixPat fe p)
+fixPat fe (PInfix items) = resolveInfix fe (\o l r -> PCon o [l, r])
+                                        (error "negative pattern") (fixItems (fixPat fe) items)
+fixPat fe p = p
+
+fixItems :: (a -> a) -> [InfixItem a] -> [InfixItem a]
+fixItems f items = map item items
+    where item (Operand e) = Operand (f e)
+          item i = i
+
+-- Groups the items by the fixities of the operators (Haskell 2010 Report,
+-- section 10.6). The fixity of the enclosing operator is Nothing at the top.
+resolveInfix :: FixityEnv -> (String -> a -> a -> a) -> (a -> a) -> [InfixItem a] -> a
+resolveInfix fe op neg items =
+    case parseNeg Nothing items of
+      Just (e, []) -> e
+      _ -> error "ambiguous infix expression"
+    where parseNeg f1 (Operand e : rest) = parse1 f1 e rest
+          parseNeg f1 (Negation : rest)
+              | maybe True (\f -> precedence f < 6) f1 =
+                  case parseNeg (Just (InfixL 6)) rest of
+                    Just (r, rest') -> parse1 f1 (neg r) rest'
+                    Nothing -> Nothing
+              | otherwise = Nothing
+          parse1 f1 e1 [] = Just (e1, [])
+          parse1 f1 e1 items@(Operator o : rest) =
+              case maybe GoRight (compareFixity f2) f1 of
+                Ambiguous -> Nothing
+                GoLeft -> Just (e1, items)
+                GoRight -> case parseNeg (Just f2) rest of
+                             Just (r, rest') -> parse1 f1 (op o e1 r) rest'
+                             Nothing -> Nothing
+              where f2 = fixity fe o
+
+data Grouping = Ambiguous | GoLeft | GoRight
+
+-- How e1 op1 e2 op2 e3 groups, given the fixities of op2 and op1.
+compareFixity :: Fixity -> Fixity -> Grouping
+compareFixity f2 f1
+    | prec1 == prec2 && (not (sameAssoc f1 f2) || isNonfix f1) = Ambiguous
+    | prec1 > prec2 || (prec1 == prec2 && isLeftfix f1) = GoLeft
+    | otherwise = GoRight
+    where prec1 = precedence f1
+          prec2 = precedence f2
 
 precedence :: Fixity -> Int
 precedence (InfixN n) = n
@@ -484,6 +642,10 @@ tokenInstance = hsToken TokenInstance
 tokenWhere = hsToken TokenWhere
 tokenImport = hsToken TokenImport
 tokenHiding = hsToken TokenHiding
+tokenNewtype = hsToken TokenNewtype
+tokenInfix = hsToken TokenInfix
+tokenInfixl = hsToken TokenInfixl
+tokenInfixr = hsToken TokenInfixr
 
 tokenDotDot = hsToken TokenDotDot
 tokenCoco = hsToken TokenCoco
@@ -505,6 +667,7 @@ tokenRBracket = hsToken TokenRBracket
 tokenComma = hsToken TokenComma
 tokenSemicolon = hsToken TokenSemicolon
 tokenWildcard = hsToken TokenWildcard
+tokenBackquote = hsToken TokenBackquote
 
 -----------------------------------------------------------------------------
 -- utilities
@@ -542,6 +705,10 @@ test f a = if f a then return a else unexpected (show a)
 arrow :: Type -> Type -> Type
 arrow l r = TyAp (TyAp (TyCon "(->)") l) r
 
+opExpr :: String -> Expr
+opExpr o@(c:_) | c == ':' || isUpper c = Con o
+               | otherwise = Var o
+
 ap2 :: Expr -> Expr -> Expr -> Expr
 ap2 op l r = Ap (Ap op l) r
 
@@ -560,4 +727,4 @@ pcons p1 p2 = PCon ":" [p1, p2]
 parse :: [Lexeme] -> [TopDecl]
 parse input = case runParser (do { ds <- program; eof; return ds }) input of
                 Left err -> error ("parse error at " ++ show err)
-                Right tds -> tds
+                Right tds -> resolveFixities tds

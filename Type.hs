@@ -667,9 +667,14 @@ preludeAssumptions = [
 addCoreClasses ::   EnvTransformer
 addCoreClasses  = foldl1 (<:>) [
    addClass "Eq" [] [
-        "==" :>: (quantifyAll ([IsIn "Eq" a] :=> (a `fn` a `fn` tBool))),
-        "/=" :>: (quantifyAll ([IsIn "Eq" a] :=> (a `fn` a `fn` tBool)))],
+        "==" :>: eqScheme,
+        "/=" :>: eqScheme],
    addImpls [tupleSelector "==" 0 2, tupleSelector "/=" 1 2],
+   -- the default methods: x == y = not (x /= y), x /= y = not (x == y)
+   addExpls [(m ++ "#", eqScheme, [([PVar "x", PVar "y"],
+                                    Rhs (ap (Var "IF") [ap (Var m') [Var "x", Var "y"],
+                                                        eFalse, eTrue]))])
+             | (m, m') <- [("==", "/="), ("/=", "==")]],
 --   addClass "Ord" ["Eq"] [],
 --   addClass "Show" [] [],
 --   addClass "Read" [] [],
@@ -683,6 +688,7 @@ addCoreClasses  = foldl1 (<:>) [
    addImpls [("EqChar", [([], Rhs $ tuple [Var "&eq", Var "&neq"])])]
   ]
     where a = TVar (Tyvar "a" Star)
+          eqScheme = quantifyAll ([IsIn "Eq" a] :=> (a `fn` a `fn` tBool))
 
 {-
 addNumClasses  ::   EnvTransformer

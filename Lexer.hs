@@ -24,6 +24,10 @@ data Token = TokenId String
            | TokenWhere
            | TokenImport
            | TokenHiding
+           | TokenNewtype
+           | TokenInfix
+           | TokenInfixl
+           | TokenInfixr
 
            | TokenDotDot
            | TokenCoco
@@ -45,6 +49,7 @@ data Token = TokenId String
            | TokenComma
            | TokenSemicolon
            | TokenWildcard
+           | TokenBackquote
 
            | TokenOp String
            | TokenConOp String
@@ -108,7 +113,7 @@ lexError (l, c) msg = error ("lexical error at line " ++ show l ++ ", column "
 -- Returns a token at the head of the input and its length in characters.
 lexToken :: Pos -> String -> (Token, Int)
 lexToken p s@(c:cs)
-    | c `elem` "(),;[]{}" = (special c, 1)
+    | c `elem` "(),;[]{}`" = (special c, 1)
     | isDigit c = lexNumber s
     | c == '\'' = lexChar p cs
     | c == '"' = case lexString p cs of (v, n) -> (TokenStr v, n + 1)
@@ -133,6 +138,7 @@ special '[' = TokenLBracket
 special ']' = TokenRBracket
 special ',' = TokenComma
 special ';' = TokenSemicolon
+special '`' = TokenBackquote
 
 ident :: String -> Token
 ident "_"    = TokenWildcard
@@ -151,6 +157,10 @@ ident "instance" = TokenInstance
 ident "where" = TokenWhere
 ident "import" = TokenImport
 ident "hiding" = TokenHiding
+ident "newtype" = TokenNewtype
+ident "infix" = TokenInfix
+ident "infixl" = TokenInfixl
+ident "infixr" = TokenInfixr
 ident s@(c:_)
     | isUpper c = TokenConId s
     | otherwise = TokenId s
