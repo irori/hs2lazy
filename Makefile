@@ -20,7 +20,7 @@ examples: hs2lazy
 test: hs2lazy lazyk/lazyk
 	tests/run_tests tests/*.hs
 
-lazyk/lazyk: lazyk/lazyk.c
+lazyk/lazyk: lazyk/lazyk.c lazyk/numlits.h
 	$(MAKE) -C lazyk
 
 .PHONY: all examples clean test

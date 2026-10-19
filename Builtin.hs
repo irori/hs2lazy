@@ -3,9 +3,13 @@ import Data.List (find)
 import Data.Char (ord)
 import Syntax
 
+-- lazyk replaces each of these exact terms with a number cell when it loads
+-- the program. A number cell applied to one argument `f` is a partial
+-- application, and it does not evaluate `f`. Each term must do the same. `I f`
+-- evaluates `f`, thus `1` is `succ 0` and not `I`.
 churchnums = [
  SLit $ LitStr "`ki", -- 0
- SLit $ LitStr "i", -- 1
+ SLit $ LitStr "``s``s`ksk`ki", -- 1 (succ 0)
  SLit $ LitStr "``s``s`kski", -- 2
  SLit $ LitStr "``s`k``ss``s`ssik", -- 3
  SLit $ LitStr "```sii``s``s`kski", -- 4
@@ -263,18 +267,33 @@ churchnums = [
  SLit $ LitStr "```s``ssii``s``s`kski"] -- 256
 
 
+-- \m n -> m I (n I (op m n))
+--
+-- The `lazyk` interpreter can compute `op` on machine integers. To do this, it
+-- must evaluate both arguments first. This does not change the result only if
+-- the term also evaluates both arguments. `op` alone does not always do this:
+-- for example, `0 * y` does not evaluate `y`.
+--
+-- A numeral applied to `I` is `I`. Thus the value of this term is `op m n`,
+-- but to reduce it, the term must evaluate `m` and `n`. This is also the
+-- semantics of Int in Haskell.
+--
+-- `lazyk` recognizes these exact terms.
+strictInt :: String -> SKI
+strictInt op = SLit $ LitStr $ "``s``s`ks``s`kk``si`ki``s`k`s``si`ki" ++ op
+
 builtins = [
- ("+", SLit $ LitStr "``si`k`s``s`ksk"),
- ("-", SLit $ LitStr "``s`k`s`k```sii``s``s`ks``s`k`s``si`k`kk``s`k`s`k`s``s`ksk``s``s`ks``s`kk``sii`k``s``s``si`k`kk``si`kii`k`k`ki``s`k`s``si`k``s``s``si`k`kk``si`kii``s`kk``s``si`k``s`k`sik`k`k`ki"),
- ("*", SLit $ LitStr "``s`ksk"),
- ("div", SLit $ LitStr "``s`k`s```ss`s``s`ks``s`kk``s`k`s``s`ks``s`kk``s``s`ks``s`k`s``si`k`kk`s`k`s``s`ksk`k`k`ki``s`kk``si`k``s``s``si`k`kk``si`kii`k``sii``s`kk``s`k`si``s`kk``s``si`k``s`k`sik`k`k`ki"),
- ("mod", SLit $ LitStr "``s`k`s```ss`s``s`ks``s`kk``s`k`s``s`ks``s``s`ks``s`kk``s`ks`s``si`k`kk`k``s`kk``s`k```sii``s``s`ks``s`k`s``si`k`kk``s`k`s`k`s``s`ksk``s``s`ks``s`kk``sii`k``s``s``si`k`kk``si`kii`k`k`ki``s``s``si`k`kk``si`kii``s`kk``si`k``s``s``si`k`kk``si`kii`k``sii``s`kk``s`k`si``s`kk``s``si`k``s`k`sik`k`k`ki"),
- ("&eq", SLit $ LitStr "``s`k`s`k``si`kk``s`k`s``si`k``si`k`ki``s`kk``s``si`k``s`k`s``si`k`kik`k``s``si`kk`k```sii``s`k``s`k`s``si`k`kik``sii"),
- ("&neq", SLit $ LitStr "``s`k`s`k``si`kk``s`k`s``si`k``si`k`ki``s`kk``s``si`k``s`k`s``si`kkk`k``s``si`k`ki`k```sii``s`k``s`k`s``si`kkk``sii"),
- ("primLeInt", SLit $ LitStr "``s``s`ks``s`kk``s``si`k``s`k`sik`k`kk`k``s``si`k``s`k`sik`k`k`ki"),
- ("primGeInt", SLit $ LitStr "``s`k`s``s``si`k``s`k`sik`k`kk``s`kk``s``si`k``s`k`sik`k`k`ki"),
- ("primLtInt", SLit $ LitStr "``s`k`s``s``si`k``s`k`sik`k`k`ki``s`kk``s``si`k``s`k`sik`k`kk"),
- ("primGtInt", SLit $ LitStr "``s``s`ks``s`kk``s``si`k``s`k`sik`k`k`ki`k``s``si`k``s`k`sik`k`kk"),
+ ("+", strictInt "``si`k`s``s`ksk"),
+ ("-", strictInt "``s`k`s`k```sii``s``s`ks``s`k`s``si`k`kk``s`k`s`k`s``s`ksk``s``s`ks``s`kk``sii`k``s``s``si`k`kk``si`kii`k`k`ki``s`k`s``si`k``s``s``si`k`kk``si`kii``s`kk``s``si`k``s`k`sik`k`k`ki"),
+ ("*", strictInt "``s`ksk"),
+ ("div", strictInt "``s`k`s```ss`s``s`ks``s`kk``s`k`s``s`ks``s`kk``s``s`ks``s`k`s``si`k`kk`s`k`s``s`ksk`k`k`ki``s`kk``si`k``s``s``si`k`kk``si`kii`k``sii``s`kk``s`k`si``s`kk``s``si`k``s`k`sik`k`k`ki"),
+ ("mod", strictInt "``s`k`s```ss`s``s`ks``s`kk``s`k`s``s`ks``s``s`ks``s`kk``s`ks`s``si`k`kk`k``s`kk``s`k```sii``s``s`ks``s`k`s``si`k`kk``s`k`s`k`s``s`ksk``s``s`ks``s`kk``sii`k``s``s``si`k`kk``si`kii`k`k`ki``s``s``si`k`kk``si`kii``s`kk``si`k``s``s``si`k`kk``si`kii`k``sii``s`kk``s`k`si``s`kk``s``si`k``s`k`sik`k`k`ki"),
+ ("&eq", strictInt "``s`k`s`k``si`kk``s`k`s``si`k``si`k`ki``s`kk``s``si`k``s`k`s``si`k`kik`k``s``si`kk`k```sii``s`k``s`k`s``si`k`kik``sii"),
+ ("&neq", strictInt "``s`k`s`k``si`kk``s`k`s``si`k``si`k`ki``s`kk``s``si`k``s`k`s``si`kkk`k``s``si`k`ki`k```sii``s`k``s`k`s``si`kkk``sii"),
+ ("primLeInt", strictInt "``s``s`ks``s`kk``s``si`k``s`k`sik`k`kk`k``s``si`k``s`k`sik`k`k`ki"),
+ ("primGeInt", strictInt "``s`k`s``s``si`k``s`k`sik`k`kk``s`kk``s``si`k``s`k`sik`k`k`ki"),
+ ("primLtInt", strictInt "``s`k`s``s``si`k``s`k`sik`k`k`ki``s`kk``s``si`k``s`k`sik`k`kk"),
+ ("primGtInt", strictInt "``s``s`ks``s`kk``s``si`k``s`k`sik`k`k`ki`k``s``si`k``s`k`sik`k`kk"),
  ("&&", SLit $ LitStr "``ss`k`k`ki"),
  ("||", SLit $ LitStr "``si`kk"),
  (".", SLit $ LitStr "``s`ksk"),
