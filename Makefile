@@ -1,5 +1,5 @@
 SRC = Lexer.hs ParserLib.hs Parser.hs Syntax.hs PPrint.hs Static.hs SCC.hs Map.hs \
-	Type.hs PatComp.hs Compiler.hs Optimizer.hs Builtin.hs Main.hs
+	Type.hs PatComp.hs Compiler.hs Optimizer.hs Builtin.hs Rename.hs Derive.hs Main.hs
 
 GHCFLAGS =
 OPTFLAGS = -O
