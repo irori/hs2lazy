@@ -2,15 +2,34 @@ module Parser where
 import Control.Monad (liftM)
 import ParserLib
 import Lexer
-import Data.Char (isUpper)
+import Data.Char (isUpper, isAlphaNum)
 import qualified Map as M
+
+data Module = Module String (Maybe [Export]) [Import] [TopDecl]
+              deriving Show
+
+-- An entity in an export list or an import list: a variable, a type or a
+-- class with its constructors or methods, or (only in exports) a module.
+data Export = ExportVar String
+            | ExportType String Members
+            | ExportModule String
+              deriving Show
+
+data Members = NoMembers | AllMembers | Members [String]
+               deriving Show
+
+-- import [qualified] M [as A] [[hiding] (...)]
+data Import = Import Bool String (Maybe String) ImportSpec
+              deriving Show
+
+data ImportSpec = ImportAll | ImportOnly [Export] | ImportHiding [Export]
+                  deriving Show
 
 data TopDecl = Decl Decl
              | DataDecl (Context, String, [String], [Constr])
              | TypeDecl (String, [String], Type)
              | ClassDecl (Context, String, Type, [Decl])
              | InstDecl (Context, String, Type, [Decl])
-             | ImpDecl
                deriving Show
 
 type Constr = (String, [Type])
@@ -78,19 +97,52 @@ type HsParser a = Parser a
 -----------------------------------------------------------------------------
 -- declarations
 
-program :: HsParser [TopDecl]
-program = braceList topdecl
+-- The input is a sequence of modules (the files concatenated). A module
+-- without a header is Main.
+program :: HsParser [Module]
+program = many1 module_
+
+module_ :: HsParser Module
+module_ = do tokenModule
+             m <- conid
+             es <- option Nothing (liftM Just (parenList export))
+             tokenWhere
+             (is, tds) <- liftM splitBody (braceList bodyItem)
+             return (Module m es is tds)
+      <|> do items <- implicitBlock bodyItem
+             if null items then fail "empty module" else return ()
+             let (is, tds) = splitBody items
+             return (Module "Main" (Just [ExportVar "main"]) is tds)
+    where splitBody items = ([i | Left i <- items], [td | Right td <- items])
+
+bodyItem :: HsParser (Either Import TopDecl)
+bodyItem = liftM Left impdecl <|> liftM Right topdecl
+
+export :: HsParser Export
+export = do { tokenModule; m <- conid; return (ExportModule m) }
+     <|> entity
+
+entity :: HsParser Export
+entity = liftM ExportVar var
+     <|> do t <- conid
+            ms <- option NoMembers (parens members)
+            return (ExportType t ms)
+    where members = do { tokenDotDot; return AllMembers }
+                <|> liftM Members (sepBy (var <|> con) tokenComma)
+
+impdecl :: HsParser Import
+impdecl = do tokenImport
+             q <- option False (do { keyword "qualified"; return True })
+             m <- conid
+             as <- option Nothing (do { keyword "as"; liftM Just conid })
+             spec <- option ImportAll
+                         (do { tokenHiding; liftM ImportHiding (parenList entity) }
+                          <|> liftM ImportOnly (parenList entity))
+             return (Import q m as spec)
 
 topdecl :: HsParser TopDecl
 topdecl = datadecl <|> newtypedecl <|> typedecl <|> classdecl <|> instdecl
-      <|> liftM Decl decl <|> impdecl
-
-impdecl :: HsParser TopDecl
-impdecl = do tokenImport
-             _ <- sepBy1 conid varsym
-             skipMany tokenHiding
-             skipMany (parenList var)
-             return ImpDecl
+      <|> liftM Decl decl
 
 datadecl :: HsParser TopDecl
 datadecl = do tokenData
@@ -490,6 +542,12 @@ varsym = token' test
     where test (TokenOp id) = Just id
           test _            = Nothing
 
+-- A variable name that is special only in some places (qualified, as).
+keyword :: String -> HsParser ()
+keyword k = token' test
+    where test (TokenId id) | id == k = Just ()
+          test _ = Nothing
+
 minus :: HsParser ()
 minus = token' test
     where test (TokenOp "-") = Just ()
@@ -642,6 +700,7 @@ tokenInstance = hsToken TokenInstance
 tokenWhere = hsToken TokenWhere
 tokenImport = hsToken TokenImport
 tokenHiding = hsToken TokenHiding
+tokenModule = hsToken TokenModule
 tokenNewtype = hsToken TokenNewtype
 tokenInfix = hsToken TokenInfix
 tokenInfixl = hsToken TokenInfixl
@@ -706,8 +765,28 @@ arrow :: Type -> Type -> Type
 arrow l r = TyAp (TyAp (TyCon "(->)") l) r
 
 opExpr :: String -> Expr
-opExpr o@(c:_) | c == ':' || isUpper c = Con o
-               | otherwise = Var o
+opExpr o = case unqualified o of
+             c:_ | c == ':' || isUpper c -> Con o
+             _ -> Var o
+
+-- Splits a qualified name into the module name and the name: "M.x", "M.C",
+-- "M.+", "A.B.x". Unqualified names start with a lowercase letter or a
+-- symbol, or have no dot.
+splitQName :: String -> Maybe (String, String)
+splitQName s@(c:_)
+    | isUpper c = case span isIdChar s of
+                    (seg, '.' : rest@(_:_)) ->
+                        case splitQName rest of
+                          Just (m, n) -> Just (seg ++ '.' : m, n)
+                          Nothing -> Just (seg, rest)
+                    _ -> Nothing
+    where isIdChar c = isAlphaNum c || c == '_' || c == '\''
+splitQName _ = Nothing
+
+unqualified :: String -> String
+unqualified s = case splitQName s of
+                  Just (_, n) -> n
+                  Nothing -> s
 
 ap2 :: Expr -> Expr -> Expr -> Expr
 ap2 op l r = Ap (Ap op l) r
@@ -724,7 +803,7 @@ pcons p1 p2 = PCon ":" [p1, p2]
 -----------------------------------------------------------------------------
 -- runner
 
-parse :: [Lexeme] -> [TopDecl]
-parse input = case runParser (do { ds <- program; eof; return ds }) input of
+parse :: [Lexeme] -> [Module]
+parse input = case runParser (do { ms <- program; eof; return ms }) input of
                 Left err -> error ("parse error at " ++ show err)
-                Right tds -> resolveFixities tds
+                Right ms -> ms

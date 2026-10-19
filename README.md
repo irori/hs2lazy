@@ -20,6 +20,8 @@ Prelude module is not automatically loaded. So, you may specify examples/hs2lazy
 
     hs2lazy examples/hs2lazy-prelude.hs foo.hs >foo.lazy
 
+A file without a `module` header is the module `Main`. If such a file follows a module whose body is not indented, write `module Main where` at the top of the file, or indent the body of the module before it.
+
 ## How to write source code
 
 In Lazy K, input and output streams are represented as infinite lists of numbers (256 represents EOF). Hs2lazy programs handle I/O in similar way.

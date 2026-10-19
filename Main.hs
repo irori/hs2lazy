@@ -5,6 +5,7 @@ import System.IO
 import Syntax
 import qualified Lexer as L
 import qualified Parser as P
+import Rename (rename)
 import qualified Static as S
 import qualified Type as T
 import Compiler (programToExpr, expandCon, skiCompile)
@@ -15,8 +16,8 @@ import PPrint (showProgram)
 
 compile s = (prog, as ++ a, expr2, ski2, ce')
     where (prog, is, ce', as) = S.analyze ce topdecls
-          topdecls = P.Decl (P.VarDecl ("@main", [], P.Rhs (P.Var "main") []))
-                     : (P.parse (L.lexer s))
+          topdecls = P.Decl (P.VarDecl ("@main", [], P.Rhs (P.Var "Main.main") []))
+                     : rename (P.parse (L.lexer s))
           as' = as ++ T.preludeAssumptions
           (a, prog') = T.tiProgram ce' as' prog
           prog2 = ([],[is]):prog'
@@ -27,12 +28,15 @@ compile s = (prog, as ++ a, expr2, ski2, ce')
           ski2 = expandBltin ski1
           Just ce = T.addCoreClasses T.initialEnv
 
+-- The only I/O is reading the source, so that a version of hs2lazy compiled
+-- by itself can be main = interact translate (with the files concatenated).
 main :: IO ()
 main = do source <- argf
-          let (p, as, p', e, ce) = compile source in
-              do --hPutStrLn stderr (show p')
-                 --mapM_ (hPutStrLn stderr . show) as
-                 putStrLn $ insertNewline 80 $ map toLower $ show e
+          putStr (translate source)
+
+translate :: String -> String
+translate source = insertNewline 80 (map toLower (show e)) ++ "\n"
+    where (p, as, p', e, ce) = compile source
 
 insertNewline :: Int -> String -> String
 insertNewline n [] = []

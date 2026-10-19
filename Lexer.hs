@@ -24,6 +24,7 @@ data Token = TokenId String
            | TokenWhere
            | TokenImport
            | TokenHiding
+           | TokenModule
            | TokenNewtype
            | TokenInfix
            | TokenInfixl
@@ -117,6 +118,7 @@ lexToken p s@(c:cs)
     | isDigit c = lexNumber s
     | c == '\'' = lexChar p cs
     | c == '"' = case lexString p cs of (v, n) -> (TokenStr v, n + 1)
+    | isUpper c = lexConName s
     | isAlpha c || c == '_' = let name = takeWhile isIdChar s
                               in (ident name, length name)
     | isSymbol c = let name = takeWhile isSymbol s
@@ -157,6 +159,7 @@ ident "instance" = TokenInstance
 ident "where" = TokenWhere
 ident "import" = TokenImport
 ident "hiding" = TokenHiding
+ident "module" = TokenModule
 ident "newtype" = TokenNewtype
 ident "infix" = TokenInfix
 ident "infixl" = TokenInfixl
@@ -178,6 +181,26 @@ symbol "~"  = TokenTilde
 symbol "=>" = TokenImply
 symbol s@(':':_) = TokenConOp s
 symbol s = TokenOp s
+
+-- A constructor or module name, or a qualified name (M.x, M.C, M.+, M.:+),
+-- which is a token of the same kind as the unqualified name, whose string
+-- includes the qualifier.
+lexConName :: String -> (Token, Int)
+lexConName s = case drop (length name) s of
+                 '.' : s'@(c:_)
+                     | isUpper c -> qualify (lexConName s')
+                     | isLower c || c == '_' -> let n = takeWhile isIdChar s'
+                                                in qualify (ident n, length n)
+                     | isSymbol c -> let o = takeWhile isSymbol s'
+                                     in qualify (symbol o, length o)
+                 _ -> plain
+    where name = takeWhile isIdChar s
+          plain = (TokenConId name, length name)
+          qualify (TokenId x, n) = (TokenId (name ++ '.' : x), length name + 1 + n)
+          qualify (TokenConId x, n) = (TokenConId (name ++ '.' : x), length name + 1 + n)
+          qualify (TokenOp x, n) = (TokenOp (name ++ '.' : x), length name + 1 + n)
+          qualify (TokenConOp x, n) = (TokenConOp (name ++ '.' : x), length name + 1 + n)
+          qualify _ = plain     -- a reserved word or operator follows the dot
 
 lexNumber :: String -> (Token, Int)
 lexNumber ('0':x:s)
@@ -237,8 +260,10 @@ charEscapes = [('a', '\a'), ('b', '\b'), ('f', '\f'), ('n', '\n'), ('r', '\r'),
 -----------------------------------------------------------------------------
 -- layout annotations
 
+-- The input is a sequence of modules, so {n} is not put at the beginning:
+-- the parser opens the body of a module without a header (ParserLib.implicitBlock).
 annotate :: [(Token, Pos)] -> [Lexeme]
-annotate tps = annotate2 0 tps
+annotate tps = annotate1 0 tps
 
 annotate1 :: Int -> [(Token, Pos)] -> [Lexeme]
 annotate1 line [] = []

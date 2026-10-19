@@ -6,7 +6,7 @@
 -- the next token is a parse error (the parse-error(t) rule).
 module ParserLib (Parser, ParseError, runParser, (<|>), try, many, many1,
                   skipMany, option, sepBy, sepBy1, chainl1, chainr1, between,
-                  unexpected, token', eof, block) where
+                  unexpected, token', eof, block, implicitBlock) where
 import Control.Monad (liftM)
 import Lexer
 
@@ -158,6 +158,15 @@ block p = between (hsToken TokenLBrace) (hsToken TokenRBrace) items
       <|> between (hsToken TokenVLBrace) closeImplicit items
     where items = liftM concat (sepBy (option [] (liftM (:[]) p))
                                       (hsToken TokenSemicolon))
+
+-- A laid-out block that no keyword opens (the body of a module without a
+-- header): {n} is inserted before the next token, unless it is "{".
+implicitBlock :: Parser a -> Parser [a]
+implicitBlock p = Parser (\(PState ts ms _) -> runP (block p) (state (open ts) ms))
+    where open ts@(Token TokenLBrace _ : _) = ts
+          open ts@(Token _ (_, col) : _) = Layout col : ts
+          open (Indent _ : ts) = open ts
+          open ts = ts
 
 -- The parse-error(t) rule: if the next token is not the end of the block,
 -- the block ends here.
