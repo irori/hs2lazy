@@ -19,12 +19,38 @@ optBindGroup is = ([], [is'])
 
 optLet :: BindGroup -> Expr -> Expr
 optLet bg e = case bindings bg of
-                [(v, [([], Rhs e')])] | simple e' -> optExpr (substVar e' v e)
+                [(v, [([], Rhs e')])] | simple e' && not (capture e' v) ->
+                    optExpr (substVar e' v e)
                 is -> Let (optBindGroup is) (optExpr e)
     where simple (Var _) = True
           simple (Lit _) = True
           simple (Con _) = True
           simple _       = False
+          capture (Var x) v = captures x v e
+          capture _ _ = False
+
+-- Whether v occurs free in e in the scope of a binder of x, so that
+-- substituting x for v would make the binder capture it.
+captures :: Id -> Id -> Expr -> Bool
+captures x v = cExpr
+    where cExpr (Ap e1 e2) = cExpr e1 || cExpr e2
+          cExpr e@(Let bg e1) = binder (map fst (bindings bg)) (freeVars e)
+                                       (cBindGroup bg || cExpr e1)
+          cExpr (Case e alts) = cExpr e || or [cAlt ([p], rhs) | (p, rhs) <- alts]
+          cExpr (Lambda alt) = cAlt alt
+          cExpr (ESign e _) = cExpr e
+          cExpr _ = False
+          cAlt alt@(ps, rhs) = binder (concatMap patVars ps) (fvAlt alt) (cRhs rhs)
+          cRhs (Rhs e) = cExpr e
+          cRhs (Guarded gds) = or [cExpr c || cExpr e | (c, e) <- gds]
+          cRhs rhs@(Where bg rhs') = binder (map fst (bindings bg)) (freeVars rhs)
+                                            (cBindGroup bg || cRhs rhs')
+          cBindGroup bg = or [cAlt alt | (_, alts) <- bindings bg, alt <- alts]
+          -- bs are the variables bound there, fvs the free variables of the
+          -- binding construct, and inner whether a capture occurs inside.
+          binder bs fvs inner | v `elem` bs = False
+                              | x `elem` bs = v `elem` fvs
+                              | otherwise   = inner
 
 substVar :: Expr -> Id -> Expr -> Expr
 substVar e' v e@(Var i) | i == v = e'

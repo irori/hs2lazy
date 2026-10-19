@@ -68,13 +68,14 @@ pcExpr (Let bg e) = do bg' <- pcBindGroup bg
                        e'  <- pcExpr e
                        return (Let bg' e')
 pcExpr (Lambda a) = liftM Lambda (pcAlts [a])
+-- The scrutinee is bound to a fresh variable even when it is a variable x:
+-- in case x of u@(C x) -> u, the binding u = x must not refer to the x of
+-- the pattern. The optimizer removes the binding where that is safe.
 pcExpr c@(Case e pes) =
     do e' <- pcExpr e
-       case e' of
-         (Var v) -> match [v] qs matchError
-         e''     -> do v <- newVar
-                       m <- match [v] qs matchError
-                       return $ Let (bind1 v e'') m
+       v <- newVar
+       m <- match [v] qs matchError
+       return $ Let (bind1 v e') m
     where qs = [([p], rhs) | (p, rhs) <- pes]
 pcExpr (ESign e sc) = do { e' <- pcExpr e; return $ ESign e' sc }
 pcExpr c = return c
