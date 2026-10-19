@@ -6,6 +6,7 @@ import Syntax
 import qualified Lexer as L
 import qualified Parser as P
 import Rename (rename)
+import Derive (derive)
 import qualified Static as S
 import qualified Type as T
 import Compiler (programToExpr, expandCon, skiCompile)
@@ -17,7 +18,7 @@ import PPrint (showProgram)
 compile s = (prog, as ++ a, expr2, ski2, ce')
     where (prog, is, ce', as) = S.analyze ce topdecls
           topdecls = P.Decl (P.VarDecl ("@main", [], P.Rhs (P.Ap (P.Var "runIO") (P.Var "Main.main")) []))
-                     : rename (P.parse (L.lexer s))
+                     : rename (derive (P.parse (L.lexer s)))
           as' = as ++ T.preludeAssumptions
           (a, prog') = T.tiProgram ce' as' prog
           prog2 = ([],[is]):prog'

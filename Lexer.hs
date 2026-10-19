@@ -25,6 +25,7 @@ data Token = TokenId String
            | TokenImport
            | TokenHiding
            | TokenModule
+           | TokenDeriving
            | TokenNewtype
            | TokenInfix
            | TokenInfixl
@@ -160,6 +161,7 @@ ident "where" = TokenWhere
 ident "import" = TokenImport
 ident "hiding" = TokenHiding
 ident "module" = TokenModule
+ident "deriving" = TokenDeriving
 ident "newtype" = TokenNewtype
 ident "infix" = TokenInfix
 ident "infixl" = TokenInfixl

@@ -30,6 +30,7 @@ data TopDecl = Decl Decl
              | TypeDecl (String, [String], Type)
              | ClassDecl (Context, String, Type, [Decl])
              | InstDecl (Context, String, Type, [Decl])
+             | DerivDecl (String, [String])   -- a deriving clause (Derive)
                deriving Show
 
 type Constr = (String, [Type])
@@ -107,16 +108,16 @@ module_ = do tokenModule
              m <- conid
              es <- option Nothing (liftM Just (parenList export))
              tokenWhere
-             (is, tds) <- liftM splitBody (braceList bodyItem)
+             (is, tds) <- liftM (splitBody . concat) (braceList bodyItem)
              return (Module m es is tds)
-      <|> do items <- implicitBlock bodyItem
+      <|> do items <- liftM concat (implicitBlock bodyItem)
              if null items then fail "empty module" else return ()
              let (is, tds) = splitBody items
              return (Module "Main" (Just [ExportVar "main"]) is tds)
     where splitBody items = ([i | Left i <- items], [td | Right td <- items])
 
-bodyItem :: HsParser (Either Import TopDecl)
-bodyItem = liftM Left impdecl <|> liftM Right topdecl
+bodyItem :: HsParser [Either Import TopDecl]
+bodyItem = liftM (\i -> [Left i]) impdecl <|> liftM (map Right) topdecls
 
 export :: HsParser Export
 export = do { tokenModule; m <- conid; return (ExportModule m) }
@@ -140,23 +141,30 @@ impdecl = do tokenImport
                           <|> liftM ImportOnly (parenList entity))
              return (Import q m as spec)
 
-topdecl :: HsParser TopDecl
-topdecl = datadecl <|> newtypedecl <|> typedecl <|> classdecl <|> instdecl
-      <|> liftM Decl decl
+topdecls :: HsParser [TopDecl]
+topdecls = datadecl <|> newtypedecl
+       <|> liftM (:[]) (typedecl <|> classdecl <|> instdecl <|> liftM Decl decl)
 
-datadecl :: HsParser TopDecl
+datadecl :: HsParser [TopDecl]
 datadecl = do tokenData
               (ctx, (c, vs)) <- context_simpletype
               tokenEq
               cs <- constrs
-              return (DataDecl (ctx, c, vs, cs))
+              ds <- deriving_ c
+              return (DataDecl (ctx, c, vs, cs) : ds)
 
-newtypedecl :: HsParser TopDecl
+newtypedecl :: HsParser [TopDecl]
 newtypedecl = do tokenNewtype
                  (ctx, (c, vs)) <- context_simpletype
                  tokenEq
                  cs <- constr
-                 return (DataDecl (ctx, c, vs, [cs]))
+                 ds <- deriving_ c
+                 return (DataDecl (ctx, c, vs, [cs]) : ds)
+
+deriving_ :: String -> HsParser [TopDecl]
+deriving_ t = option [] (do tokenDeriving
+                            cs <- parenList conid <|> liftM (:[]) conid
+                            return [DerivDecl (t, cs)])
 
 typedecl :: HsParser TopDecl
 typedecl = do tokenType
@@ -728,6 +736,7 @@ tokenWhere = hsToken TokenWhere
 tokenImport = hsToken TokenImport
 tokenHiding = hsToken TokenHiding
 tokenModule = hsToken TokenModule
+tokenDeriving = hsToken TokenDeriving
 tokenNewtype = hsToken TokenNewtype
 tokenInfix = hsToken TokenInfix
 tokenInfixl = hsToken TokenInfixl

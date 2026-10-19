@@ -160,13 +160,14 @@ resolve g sc value n =
       is -> case filter isQualified is of
               [i] -> i
               _ -> error ("ambiguous name " ++ n)
-    where -- M.x for a module M that is not imported (the desugaring refers
-          -- to Prelude.x)
+    where -- M.x for a module M that is not imported. The desugaring refers to
+          -- Prelude.x, which is x if the Prelude does not define it (a
+          -- built-in).
           qualifiedByModule =
               case splitQName n of
                 Just (m, x) -> case lookup x (pick (topLevelsOf g m)) of
                                  Just i -> i
-                                 Nothing -> n
+                                 Nothing -> if m == "Prelude" then x else n
                 Nothing -> n
           pick (vs, ts) = if value then vs else ts
 

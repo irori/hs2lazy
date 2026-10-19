@@ -1,0 +1,8 @@
+Green Rect 2 3 yes no
+Pair (Just (Circle 1)) Nothing
+[Pair 'a' 'b']
+1 ::: (2 ::: Nil)
+Pair (1 ::: Nil) Nil
+Name "x\"y"
+Node (Node Leaf 1 Leaf) 2 Leaf
+yes no yes no yes
