@@ -80,4 +80,4 @@ scc nodes = map (map (\i -> find i payloads)) (scc' (length nodes) adj)
 scc' :: Int -> M.Map Int [Int] -> [[Int]]
 scc' n adj = r
     where (_, (_,_,_,r)) = runSM (0, M.empty, [], []) sm
-          sm = mapM (adjId n adj) [0 .. n - 1]
+          sm = mapM (adjId n adj) (take n [0 ..])

@@ -56,7 +56,7 @@ treeDepth n = if n <= 2 then 1 else 1 + treeDepth ((n + 1) `div` 2)
 
 -- The path from the root to the n-th leaf; True means the right subtree.
 slotPath :: Int -> Int -> [Bool]
-slotPath depth n = [odd (n `div` (2 ^ j)) | j <- [depth - 1, depth - 2 .. 0]]
+slotPath depth n = [odd (n `div` (2 ^ (depth - j))) | j <- [1 .. depth]]
 
 getE :: [Bool] -> Expr -> Expr
 getE bs env = foldl (\e b -> Ap e (selector b)) env bs

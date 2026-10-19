@@ -358,7 +358,7 @@ tupcon n = Const "(,)" n 1 tycon sc
           tvars = [TVar (Tyvar ('v' : show i) Star) | i <- [0..n-1]]
           scheme = quantifyAll (foldr fn tuptype tvars)
 -}
-          tvars = [TGen i | i <- [0..n-1]]
+          tvars = [TGen i | i <- take n [0..]]
           sc = Forall (replicate n Star) ([] :=> foldr fn tuptype tvars)
 
 
@@ -370,7 +370,7 @@ tuple es = foldl Ap (Con $ tupcon $ length es) es
 
 tupleSelector :: String -> Int -> Int -> Impl
 tupleSelector id k n = (id, [([pat], Rhs expr)])
-    where pat = PCon (tupcon n) [PVar ('e' : show i) | i <- [0..n-1]]
+    where pat = PCon (tupcon n) [PVar ('e' : show i) | i <- take n [0..]]
           expr = Var ('e' : show k)
 
 -- type class
