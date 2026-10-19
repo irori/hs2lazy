@@ -10,10 +10,10 @@ empty = Nil
 
 lookup :: Ord k => k -> Map k v -> Maybe v
 lookup k Nil = Nothing
-lookup k (Node _ l k' v r)
-    | k == k'   = Just v
-    | k < k'    = lookup k l
-    | otherwise = lookup k r
+lookup k (Node _ l k' v r) = case compare k k' of
+                                EQ -> Just v
+                                LT -> lookup k l
+                                GT -> lookup k r
 
 insert :: Ord k => k -> v -> Map k v -> Map k v
 insert = insertWith const
@@ -21,10 +21,10 @@ insert = insertWith const
 -- insertWith f k v m inserts f v old when k is already bound to old.
 insertWith :: Ord k => (v -> v -> v) -> k -> v -> Map k v -> Map k v
 insertWith f k v Nil = Node 1 Nil k v Nil
-insertWith f k v n@(Node h l k' v' r)
-    | k == k'   = Node h l k (f v v') r
-    | k < k'    = balance (insertWith f k v l) k' v' r
-    | otherwise = balance l k' v' (insertWith f k v r)
+insertWith f k v n@(Node h l k' v' r) = case compare k k' of
+                                          EQ -> Node h l k (f v v') r
+                                          LT -> balance (insertWith f k v l) k' v' r
+                                          GT -> balance l k' v' (insertWith f k v r)
 
 -- Later pairs override earlier ones.
 fromList :: Ord k => [(k, v)] -> Map k v

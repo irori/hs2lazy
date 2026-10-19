@@ -277,30 +277,39 @@ instance Instantiate Pred where
 -----------------------------------------------------------------------------
 
 type RecAssump = (Id, Type)
-data Env = Env [Assump] [RecAssump]
+
+-- The map holds all assumptions. The list also holds the assumptions that
+-- have type variables. tv env and tv (apply s env) are computed for each
+-- binding group, so they look only at the list. Most assumptions, such as
+-- those of top-level bindings, have no type variables, and a substitution
+-- does not change them. apply does not change the map.
+data Env = Env (M.Map Id Scheme) [Assump] [RecAssump]
 
 instance Types Env where
-  apply s (Env as ras) = Env (apply s as) [(i, apply s t) | (i, t) <- ras]
-  tv (Env as ras)      = tv as `union` tv (map snd ras)
+  apply s (Env m as ras) = Env m (apply s as) [(i, apply s t) | (i, t) <- ras]
+  tv (Env m as ras)      = tv as `union` tv (map snd ras)
 
 makeEnv :: [Assump] -> Env
-makeEnv as = Env as []
+makeEnv = extend (Env M.empty [] [])
 
--- The new assumptions shadow the recursive ones of the same names.
+-- The new assumptions shadow the old ones and the recursive ones of the same
+-- names.
 extend :: Env -> [Assump] -> Env
-extend (Env as ras) as' = Env (as' ++ as) [r | r@(i, _) <- ras, i `notElem` is]
+extend (Env m as ras) as' = Env (foldr add m as') ([a | a <- as', not (null (tv a))] ++ as)
+                                [r | r@(i, _) <- ras, i `notElem` is]
     where is = [i | i :>: _ <- as']
+          add (i :>: sc) = M.insert i sc
 
 extendRec :: Env -> [RecAssump] -> Env
-extendRec (Env as ras) ras' = Env as (ras' ++ ras)
+extendRec (Env m as ras) ras' = Env m as (ras' ++ ras)
 
 lookupEnv :: MonadFail m => Env -> Id -> m (Either Scheme Type)
-lookupEnv (Env as ras) i =
+lookupEnv (Env m as ras) i =
     case lookup i ras of
       Just t  -> return (Right t)
-      Nothing -> find as
-        where find []             = fail ("unbound identifier: " ++ i)
-              find ((i':>:sc):as) = if i==i' then return (Left sc) else find as
+      Nothing -> case M.lookup i m of
+                   Just sc -> return (Left sc)
+                   Nothing -> fail ("unbound identifier: " ++ i)
 
 -- Basic definitions for type inference
 type Infer e t = ClassEnv -> Env -> e -> TI ([Pred], t, e)
