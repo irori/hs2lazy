@@ -1,5 +1,4 @@
 module Main where
-import Data.Char (toLower)
 import System.Environment
 import System.IO
 import Syntax
@@ -36,7 +35,7 @@ main = do source <- argf
           putStr (translate source)
 
 translate :: String -> String
-translate source = insertNewline 80 (map toLower (show e)) ++ "\n"
+translate source = insertNewline 80 (show e) ++ "\n"
     where (p, as, p', e, ce) = compile source
 
 insertNewline :: Int -> String -> String

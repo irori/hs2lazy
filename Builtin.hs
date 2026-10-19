@@ -282,16 +282,23 @@ builtins = [
  ("U", SLit $ LitStr "``s``s`ks``s``s`ksk`k``si`kk`k``si`k`ki"),
  ("cons", SLit $ LitStr "``s``s`ks``s`kk``s`ks``s`k`sik`kk"),
  ("nil", SLit $ LitStr "`kk"),
- ("IF", SVar "I"),
- ("ord", SVar "I"),
- ("chr", SVar "I")]
+ ("IF", SVar "i"),
+ ("ord", SVar "i"),
+ ("chr", SVar "i")]
 
-skiError = SVar "I"
+skiError = SVar "i"
 
+-- The result is the Lazy K program, so the combinators come out in lower
+-- case.
 expandBltin :: SKI -> SKI
 expandBltin (SAp (SVar "error") _) = skiError
-expandBltin (SVar "error") = SAp (SVar "K") skiError
+expandBltin (SVar "error") = SAp (SVar "k") skiError
 expandBltin (SAp e1 e2) = SAp (expandBltin e1) (expandBltin e2)
+-- Nearly all variables are S, K and I; looking them up in builtins would
+-- compare each with every name there, which is slow in Lazy K.
+expandBltin (SVar [c]) | c == 'S' = SVar "s"
+                       | c == 'K' = SVar "k"
+                       | c == 'I' = SVar "i"
 expandBltin (SVar v) = case lookup v builtins of
                          Just e -> e
                          Nothing -> (SVar v)
