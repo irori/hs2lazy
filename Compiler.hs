@@ -87,6 +87,8 @@ compileAlt (p:ps, e) = error ("malformed pattern " ++ show p)
 abstract :: Id -> SKI -> SKI
 abstract i v@(SVar i') | i == i' = SVar "I"
                        | otherwise = SVar "K" `SAp` v
+abstract i (SAp e1 (SVar i'))
+    | i == i' && not (refers i e1) = e1
 abstract i (SAp e1 e2)
     | refers i e1 || refers i e2 =
         sap (SVar "S") [abstract i e1, abstract i e2]
