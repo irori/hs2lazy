@@ -1,4 +1,5 @@
 *.hi
 *.o
 /hs2lazy
+/tests/out/
 examples/*.lazy

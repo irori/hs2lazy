@@ -20,7 +20,14 @@ examples: hs2lazy
 test: hs2lazy lazyk/lazyk
 	tests/run_tests tests/*.hs
 
+selfcompile: hs2lazy lazyk/lazyk
+	mkdir -p tests/out
+	cat examples/hs2lazy-prelude.hs $(SRC) > tests/out/self.hs
+	./hs2lazy < tests/out/self.hs > tests/out/self1.lazy
+	lazyk/lazyk -v1 tests/out/self1.lazy < tests/out/self.hs > tests/out/self2.lazy
+	cmp tests/out/self1.lazy tests/out/self2.lazy
+
 lazyk/lazyk: lazyk/lazyk.c lazyk/numlits.h
 	$(MAKE) -C lazyk
 
-.PHONY: all examples clean test
+.PHONY: all examples clean test selfcompile
