@@ -4,6 +4,7 @@ import Syntax
 import PatComp (compilePatternMatch)
 import PPrint () -- for (Show Expr)
 import Optimizer (substVar)
+import Builtin (builtins)
 
 programToExpr :: Program -> Expr
 programToExpr bgs = linkProgram (regroup (init bgs)) (mainExpr (last bgs))
@@ -159,9 +160,40 @@ abstract' i (SVar i') | i == i' = Just (SVar "I")
 abstract' i (SAp e1 e2) =
     case (abstract' i e1, abstract' i e2) of
       (Nothing, Nothing) -> Nothing
-      (Nothing, Just (SVar "I")) -> Just e1  -- e2 is i: eta-reduce
+      (Nothing, Just (SVar "I"))
+          | not (unsharable e1) -> Just e1  -- \i -> e1 i = e1
+      (Nothing, a2)      -> Just (sap (SVar "S") [unshared e1, orK e2 a2])
       (a1, a2)           -> Just (sap (SVar "S") [orK e1 a1, orK e2 a2])
 abstract' i _ = Nothing
+
+-- \i -> e, where e does not contain i and is applied to a term that
+-- contains i. K e would share e among all applications of the abstraction.
+-- If e is a partial application, such as f x in \y -> f x y, the reducer
+-- rewrites e in place to a closure of f x. In a recursive function, each
+-- call then adds a closure to a chain that stays alive. Thus the
+-- applications on the spine of e are built again for each application.
+-- Their arguments are shared.
+unshared :: SKI -> SKI
+unshared e@(SAp e1 e2)
+    | unsharable e = sap (SVar "S") [unshared e1, SVar "K" `SAp` e2]
+unshared e = SVar "K" `SAp` e
+
+-- An application that may be reduced in place (its head is not one of S, K
+-- and I, which hs2lazy only applies to fewer arguments than they take) and
+-- that has a variable of the function being compiled. A constant, such as a
+-- global looked up in the environment or a constructor, can be shared: what
+-- it reduces to has no variable that could start a chain.
+unsharable :: SKI -> Bool
+unsharable e@(SAp _ _) = reducible e && not (constant e)
+    where reducible (SAp e _) = reducible e
+          reducible (SVar v) = v `notElem` ["S", "K", "I"]
+          reducible _ = False
+          constant (SAp e1 e2) = constant e1 && constant e2
+          constant (SVar v) = v `elem` ["S", "K", "I", "error"]
+                              || take 4 v == "@env"
+                              || v `elem` map fst builtins
+          constant _ = True
+unsharable _ = False
 
 orK :: SKI -> Maybe SKI -> SKI
 orK e (Just e') = e'
