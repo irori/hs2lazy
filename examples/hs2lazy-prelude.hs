@@ -53,7 +53,7 @@ map f []     = []
 filter :: (a -> Bool) -> [a] -> [a]
 filter p []     = []
 filter p (x:xs) = if p x
-		  then x : filter p xs
+                  then x : filter p xs
                   else filter p xs
 
 null :: [a] -> Bool
@@ -111,8 +111,8 @@ foldl f z (x:xs) =  foldl f (f z x) xs
 
 foldr :: (a -> b -> b) -> b -> [a] -> b
 foldr f z xs = if null xs
-	       then z
-	       else f (head xs) (foldr f z (tail xs))
+               then z
+               else f (head xs) (foldr f z (tail xs))
 
 elem :: Eq a => a -> [a] -> Bool
 elem e [] = False
@@ -139,25 +139,25 @@ zipWith _ _ _           = []
 span, break :: (a -> Bool) -> [a] -> ([a],[a])
 span p []         = ([],[])
 span p xs@(x:xs') = if p x
-		    then case span p xs' of
-			 (ys, zs) -> (x:ys,zs)
-		    else ([], xs)
+                    then case span p xs' of
+                         (ys, zs) -> (x:ys,zs)
+                    else ([], xs)
 break p           = span (not . p)
 
 le :: String -> String -> Bool
 le [] _          = True
 le _ []          = False
 le (x:xs) (y:ys) = case compare (ord x) (ord y) of
-		   LT -> True
-		   EQ -> le xs ys
-		   GT -> False
+                   LT -> True
+                   EQ -> le xs ys
+                   GT -> False
 
 lines    :: String -> [String]
 lines [] =  []
 lines s  =  case break ((==) '\n') s of
               (l, s') -> l : case s' of
-			       []      -> []
-			       (_:s'') -> lines s''
+                               []      -> []
+                               (_:s'') -> lines s''
 
 unlines          :: [String] -> String
 unlines          =  concatMap (\s -> s ++ "\n")

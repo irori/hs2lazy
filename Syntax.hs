@@ -20,7 +20,7 @@ class Assoc a where
     assoc key (x:xs) = if assocKey x == key then Just x else assoc key xs
 
 -----------------------------------------------------------------------------
--- Type:		Types
+-- Type:                Types
 -----------------------------------------------------------------------------
 
 data Type  = TVar Tyvar
@@ -39,22 +39,22 @@ instance Show Type where
               g = foldr1 (\l r -> l . (' ':) . r) (map (showsPrec 3) ts)
     showsPrec _ (TGen n) = (chr (ord 'a' + n) :)
     showsPrec p tap@(TAp _ _) =
-	case t of
-	  TCon tc | tyconName tc == "[]"
+        case t of
+          TCon tc | tyconName tc == "[]"
                -> ('[':) . showsPrec 0 t1 . (']':)
-	      where [t1] = ts
-	  TCon tc | tyconName tc == "(->)"
+              where [t1] = ts
+          TCon tc | tyconName tc == "(->)"
                -> showParen (p > 0) $
-		  showsPrec 1 t1 . (" -> " ++) . showsPrec 0 t2
-	      where [t1, t2] = ts
-	  TCon tc | tyconName tc == "(,)"
+                  showsPrec 1 t1 . (" -> " ++) . showsPrec 0 t2
+              where [t1, t2] = ts
+          TCon tc | tyconName tc == "(,)"
                -> showParen True $
-		  foldr1 (\f g -> f . (", " ++) . g)
+                  foldr1 (\f g -> f . (", " ++) . g)
                          (map (showsPrec 0) ts)
-	  _    -> showParen (p > 2) $
-		  foldr1 (\f g -> f . (' ':) . g)
+          _    -> showParen (p > 2) $
+                  foldr1 (\f g -> f . (' ':) . g)
                          (map (showsPrec 3) (t:ts))
-	where (t:ts) = fromTAp tap
+        where (t:ts) = fromTAp tap
 
 fromTAp :: Type -> [Type]
 fromTAp (TAp t1 t2) = fromTAp t1 ++ [t2]
@@ -101,11 +101,11 @@ tString     = list tChar
 
 preludeTycons :: [Tycon]
 preludeTycons = [Tycon "()" Star 1 [0],
-		 Tycon "Char" Star 0 [],
-		 Tycon "Int" Star 0 [],
-		 Tycon "Bool" Star 2 [0,0],
-		 Tycon "[]" (Kfun Star Star) 2 [2,0],
-		 Tycon "(->)" (Kfun Star (Kfun Star Star)) 0 []
+                 Tycon "Char" Star 0 [],
+                 Tycon "Int" Star 0 [],
+                 Tycon "Bool" Star 2 [0,0],
+                 Tycon "[]" (Kfun Star Star) 2 [2,0],
+                 Tycon "(->)" (Kfun Star (Kfun Star Star)) 0 []
                 ]
 
 preludeSynonyms :: [Synonym]
@@ -121,9 +121,9 @@ preludeConstrs = [Const { conName = i,
                       | (i, a, tag, TCon tycon, t) <- constrs]
     where a = TVar (Tyvar "a" Star)
           constrs = [("True", 0, 1, tBool, tBool),
-		     ("False", 0, 2, tBool, tBool),
+                     ("False", 0, 2, tBool, tBool),
                      (":", 2, 1, tList, a `fn` list a `fn` list a),
-		     ("[]", 0, 2, tList, list a)]
+                     ("[]", 0, 2, tList, list a)]
 
 eTrue = Con con
     where Just con = find (\c -> conName c == "True") preludeConstrs
@@ -267,13 +267,13 @@ data Pat  = PVar Id
           | PCon Const [Pat]
 
 data Expr = Var     Id
-	  | Lit     Literal
-	  | Con     Const
-	  | Ap      Expr Expr
-	  | Let     BindGroup Expr
-	  | Case    Expr [(Pat, Rhs)]
-	  | Lambda  Alt
-	  | ESign   Expr Scheme
+          | Lit     Literal
+          | Con     Const
+          | Ap      Expr Expr
+          | Let     BindGroup Expr
+          | Case    Expr [(Pat, Rhs)]
+          | Lambda  Alt
+          | ESign   Expr Scheme
           | RecPH   Id
           | ClassPH Pred
 
@@ -306,7 +306,7 @@ instance HasVar Expr where
                          (freeVars e \\ map fst (bindings bg))
     freeVars (Case e pses) = foldr union fve fvas
         where fve = freeVars e
-	      fvas = [freeVars e' \\ patVars p | (p, e') <- pses]
+              fvas = [freeVars e' \\ patVars p | (p, e') <- pses]
     freeVars (Lambda a) = fvAlt a
     freeVars (ESign e _) = freeVars e
     freeVars _ = []
@@ -338,10 +338,10 @@ tupcon n = Const "(,)" n 1 tycon sc
     where tycon = tupTycon n
           tuptype = foldl TAp (TCon tycon) tvars
 {-
-	  tvars = [TVar (Tyvar ('v' : show i) Star) | i <- [0..n-1]]
+          tvars = [TVar (Tyvar ('v' : show i) Star) | i <- [0..n-1]]
           scheme = quantifyAll (foldr fn tuptype tvars)
 -}
-	  tvars = [TGen i | i <- [0..n-1]]
+          tvars = [TGen i | i <- [0..n-1]]
           sc = Forall (replicate n Star) ([] :=> foldr fn tuptype tvars)
 
 
@@ -378,9 +378,9 @@ infixr 5 <:>
 
 -- SKI expression
 data SKI = SAp  SKI SKI
-	 | SLit Literal
-	 | SVar Id
-	 | SCon Int Int
+         | SLit Literal
+         | SVar Id
+         | SCon Int Int
 
 sap :: SKI -> [SKI] -> SKI
 sap = foldl SAp
@@ -392,12 +392,12 @@ instance Show SKI where
     showsPrec _ (SCon k n)  = ('@':) . shows k . ('_':) . shows n
     showsPrec _ (SAp e1 e2) = ('`':) . shows e1 . shows e2
 --    showsPrec p (SAp e1 e2) = showParen (p > 0) $
---			        showsPrec 0 e1 . (' ':) . showsPrec 1 e2
+--                              showsPrec 0 e1 . (' ':) . showsPrec 1 e2
 
 dependency :: [Impl] -> [[Impl]]
 dependency bs = (map . map) (\v -> (v, lookup' v bs)) (reverse vss)
     where vs = map fst bs
-	  vss = scc [(v, fvAlts alts `intersect` vs) | (v, alts) <- bs]
-	  lookup' key xs = case lookup key xs of
-			   Just x -> x
-			   Nothing -> error "cannot occur"
+          vss = scc [(v, fvAlts alts `intersect` vs) | (v, alts) <- bs]
+          lookup' key xs = case lookup key xs of
+                           Just x -> x
+                           Nothing -> error "cannot occur"

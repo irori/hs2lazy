@@ -47,7 +47,7 @@ mgu t (TSynonym s ts) = mgu t (unsynonym s ts)
 mgu (TCon tc1) (TCon tc2)
            | tc1==tc2 = return nullSubst
 mgu t1 t2             = fail ("types do not unify: "
-			      ++ show t1 ++ " " ++ show t2)
+                              ++ show t1 ++ " " ++ show t2)
 
 varBind u t | t == TVar u      = return nullSubst
             | u `elem` tv t    = fail "occurs check fails"
@@ -67,7 +67,7 @@ match (TCon tc1) (TCon tc2)
 match t1 t2                 = fail "types do not match"
 
 -----------------------------------------------------------------------------
--- Pred:		Predicates
+-- Pred:                Predicates
 -----------------------------------------------------------------------------
 
 mguPred, matchPred :: Pred -> Pred -> Maybe Subst
@@ -249,7 +249,7 @@ instance Instantiate Pred where
   inst ts (IsIn c t) = IsIn c (inst ts t)
 
 -----------------------------------------------------------------------------
--- TIMain:	Type Inference Algorithm
+-- TIMain:      Type Inference Algorithm
 -----------------------------------------------------------------------------
 
 type RecAssump = (Id, Type)
@@ -279,13 +279,13 @@ lookupEnv (Env as ras) i =
 -- Basic definitions for type inference
 type Infer e t = ClassEnv -> Env -> e -> TI ([Pred], t, e)
 
--- Lit:		Literals
+-- Lit:         Literals
 tiLit            :: Literal -> TI ([Pred], Type)
 tiLit (LitChar _) = return ([], tChar)
 tiLit (LitInt _)  = return ([], tInt)
 tiLit (LitStr _)  = return ([], tString)
 
--- Pat:		Patterns
+-- Pat:         Patterns
 tiPat :: Pat -> TI ([Pred], [Assump], Type)
 
 tiPat (PVar i) = do v <- newTVar Star
@@ -302,10 +302,10 @@ tiPat (PLit l) = do (ps, t) <- tiLit l
 
 tiPat (PCon con pats)
     = do (ps, as, ts) <- tiPats pats
-	 t'           <- newTVar Star
-	 (qs :=> t)   <- freshInst (conScheme con)
-	 unify t (foldr fn t' ts)
-	 return (ps ++ qs, as, t')
+         t'           <- newTVar Star
+         (qs :=> t)   <- freshInst (conScheme con)
+         unify t (foldr fn t' ts)
+         return (ps ++ qs, as, t')
 
 tiPats     :: [Pat] -> TI ([Pred], [Assump], [Type])
 tiPats pats = do psasts <- mapM tiPat pats
@@ -326,7 +326,7 @@ tiExpr ce env e@(Var i) =
          Right t -> return ([], t, RecPH i)
 
 tiExpr ce env e@(Con con)   = do (ps :=> t) <- freshInst (conScheme con)
-			         return (ps, t, e)
+                                 return (ps, t, e)
 tiExpr ce env e@(Lit l)     = do (ps, t) <- tiLit l
                                  return (ps, t, e)
 tiExpr ce env (Ap e f)      = do (ps, te, e') <- tiExpr ce env e
@@ -339,12 +339,12 @@ tiExpr ce env (Let bg e)    = do (ps, as, bg') <- tiBindGroup ce env bg
                                  return (ps ++ qs, t, Let bg' e')
 
 tiExpr ce env (Case e pses) = do (ps, te, e') <- tiExpr ce env e
-			         tf           <- newTVar Star
-			         t            <- newTVar Star
-			         unify (te `fn` t) tf
-			         (qs, alts')  <- tiAlts ce env alts tf
+                                 tf           <- newTVar Star
+                                 t            <- newTVar Star
+                                 unify (te `fn` t) tf
+                                 (qs, alts')  <- tiAlts ce env alts tf
                                  let pses' = zip (map fst pses) (map snd alts')
-			         return (ps ++ qs, t, Case e' pses')
+                                 return (ps ++ qs, t, Case e' pses')
     where alts = [([p], e) | (p, e) <- pses]
 
 tiExpr ce env (Lambda alt)  = do (ps, t, alt') <- tiAlt ce env alt
@@ -358,9 +358,9 @@ tiExpr ce env (ESign e sc) =
        s          <- getSubst
        let qs' = apply s qs
            t'  = apply s t
-	   fs  = tv (apply s env)
-	   gs  = tv t' \\ fs
-	   sc' = quantify gs (qs' :=> t')
+           fs  = tv (apply s env)
+           gs  = tv t' \\ fs
+           sc' = quantify gs (qs' :=> t')
            ps' = filter (not . entail ce qs') (apply s ps)
        (ds, rs) <- split ce fs gs ps'
        if sc /= sc'
@@ -631,8 +631,8 @@ preludeAssumptions = [
  "IF" :>: (quantifyAll' (tBool `fn` a `fn` a `fn` a)),
  "SEL" :>: (quantifyAll' (a `fn` b))]
     where a = TVar (Tyvar "a" Star)
-	  b = TVar (Tyvar "b" Star)
-	  c = TVar (Tyvar "c" Star)
+          b = TVar (Tyvar "b" Star)
+          c = TVar (Tyvar "c" Star)
 
 addCoreClasses ::   EnvTransformer
 addCoreClasses  = foldl1 (<:>) [

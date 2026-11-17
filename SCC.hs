@@ -43,39 +43,39 @@ push v = updateSM (\(i,m,s,r) -> (i,m,v:s,r))
 
 putComponents :: Ix i => i -> SCC i ()
 putComponents v = updateSM $ \(i,m,s,r) ->
-		  let (c, _:s') = break (== v) s
-		      r' = (v:c) : r
-		      m' = m // [(u, rangeSize (bounds m)) | u <- (v:c)]
-		  in (i,m',s',r')
+                  let (c, _:s') = break (== v) s
+                      r' = (v:c) : r
+                      m' = m // [(u, rangeSize (bounds m)) | u <- (v:c)]
+                  in (i,m',s',r')
 
 adjId :: Ix i => Array i [i] -> i -> SCC i Int
 adjId adj v = do i <- idof v
-		 case i of 0 -> visit adj v
-			   n -> return n
+                 case i of 0 -> visit adj v
+                           n -> return n
 
 visit :: Ix i => Array i [i] -> i -> SCC i Int
 visit adj v = do nodeId <- newId
-		 setId v nodeId
-		 push v
-		 ids <- mapM (adjId adj) (adj!v)
-		 let minId = foldl min nodeId ids
-		 when (nodeId == minId) (putComponents v)
-		 return minId
+                 setId v nodeId
+                 push v
+                 ids <- mapM (adjId adj) (adj!v)
+                 let minId = foldl min nodeId ids
+                 when (nodeId == minId) (putComponents v)
+                 return minId
 
 scc :: Eq a => [(a, [a])] -> [[a]]
 scc adj = map (map (vs !!)) (scc' adj')
     where adj' = array (0, length adj - 1) (map toIndex adj)
-	  toIndex (v, adjs) = (index v, map index adjs)
-	  vs = map fst adj
-	  index v = case elemIndex v vs of
-		    Just i -> i
-		    Nothing -> error "Illegal adjacency list"
+          toIndex (v, adjs) = (index v, map index adjs)
+          vs = map fst adj
+          index v = case elemIndex v vs of
+                    Just i -> i
+                    Nothing -> error "Illegal adjacency list"
 
 scc' :: Ix i => Array i [i] -> [[i]]
 scc' adj = r
     where (_, (_,_,_,r)) = runSM (0, idMap, [], []) sm
-	  idMap = array (bounds adj) [(i, 0) | i <- range (bounds adj)]
-	  sm = mapM (adjId adj) (range (bounds adj))
+          idMap = array (bounds adj) [(i, 0) | i <- range (bounds adj)]
+          sm = mapM (adjId adj) (range (bounds adj))
 
 {-
 adj = [('a', "fbg"), ('b', ""), ('c', "a"), ('d', "f"),

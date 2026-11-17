@@ -29,7 +29,7 @@ pcAlts :: [Alt] -> PatComp Alt
 pcAlts [(ps, Rhs e)]
     | all isPVar ps = do { e' <- pcExpr e; return (ps, Rhs e') }
     where isPVar (PVar _) = True
-	  isPVar _ = False
+          isPVar _ = False
 pcAlts qs = do us <- newVars n
                rhs <- match us qs matchError
                return (map PVar us, Rhs rhs)

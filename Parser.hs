@@ -5,12 +5,12 @@ import Text.ParserCombinators.Parsec.Expr
 import Lexer
 
 data TopDecl = Decl Decl
-	     | DataDecl (Context, String, [String], [Constr])
-	     | TypeDecl (String, [String], Type)
+             | DataDecl (Context, String, [String], [Constr])
+             | TypeDecl (String, [String], Type)
              | ClassDecl (Context, String, Type, [Decl])
              | InstDecl (Context, String, Type, [Decl])
              | ImpDecl
-	       deriving Show
+               deriving Show
 
 type Constr = (String, [Type])
 
@@ -18,40 +18,40 @@ type Context = [(String, Type)] -- Eq a : [("Eq", TyVar "a")]
 
 data Decl = VarDecl (String, [Pat], Rhs)
           | PatBind (Pat, Rhs)
-	  | SigDecl ([String], Context, Type)
-	    deriving Show
+          | SigDecl ([String], Context, Type)
+            deriving Show
 
 data Rhs = Rhs Expr [Decl]
          | Guarded [(Expr, Expr)] [Decl]
            deriving Show
 
 data Type = TyTuple [Type]
-	  | TyVar String
-	  | TyCon String
-	  | TyAp Type Type
-	    deriving Show
+          | TyVar String
+          | TyCon String
+          | TyAp Type Type
+            deriving Show
 
 data Expr = Var String
-	  | Con String
-	  | Tuple [Expr]
-	  | LitInt Int
-	  | LitChar String
-	  | LitStr String
-	  | Ap Expr Expr
-	  | Let [Decl] Expr
-	  | Lambda [Pat] Expr
-	  | ESign Expr Context Type
-	  | Case Expr [(Pat, Rhs)]
-	    deriving Show
+          | Con String
+          | Tuple [Expr]
+          | LitInt Int
+          | LitChar String
+          | LitStr String
+          | Ap Expr Expr
+          | Let [Decl] Expr
+          | Lambda [Pat] Expr
+          | ESign Expr Context Type
+          | Case Expr [(Pat, Rhs)]
+            deriving Show
 
 data Pat = PVar String
          | PCon String [Pat]
          | PTuple [Pat]
          | PInt Int
-	 | PChar String
-	 | PStr String
-	 | AsPat String Pat
-	 | Wildcard
+         | PChar String
+         | PStr String
+         | AsPat String Pat
+         | Wildcard
            deriving Show
 
 data Fixity = InfixN Int | InfixL Int | InfixR Int deriving Eq
@@ -553,12 +553,12 @@ main = do source <- argf
 
 argf :: IO String
 argf = do argv <- getArgs
-	  if argv == []
-	     then getContents
-	     else do conts <- mapM getFileContents argv
-		     return (concat conts)
+          if argv == []
+             then getContents
+             else do conts <- mapM getFileContents argv
+                     return (concat conts)
 
 getFileContents :: String -> IO String
 getFileContents fname = do handle <- IO.openFile fname IO.ReadMode
-			   IO.hGetContents handle
+                           IO.hGetContents handle
 -}

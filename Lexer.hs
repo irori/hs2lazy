@@ -182,13 +182,13 @@ alex_accept = listArray (0::Int,62) [[],[],[],[],[],[],[],[],[],[],[],[],[],[],[
 
 
 single = mtk (single' . head)
-dec	= mtk (TokenInt . read)
-oct	= mtk (TokenInt . fst . head . readOct . drop 2)
-hex	= mtk (TokenInt . fst . head . readHex . drop 2)
-ch	= mtk (TokenChar . unescapeLit)
-str	= mtk (TokenStr . unescapeLit)
-ide	= mtk ide'
-sym	= mtk sym'
+dec     = mtk (TokenInt . read)
+oct     = mtk (TokenInt . fst . head . readOct . drop 2)
+hex     = mtk (TokenInt . fst . head . readHex . drop 2)
+ch      = mtk (TokenChar . unescapeLit)
+str     = mtk (TokenStr . unescapeLit)
+ide     = mtk ide'
+sym     = mtk sym'
 
 unescapeLit = unescape . init . tail
 unescape [] = []
@@ -249,50 +249,50 @@ mtk :: (String -> Token) -> AlexPosn -> String -> (Token, AlexPosn)
 mtk f p s = (f s, p)
 
 data Token = TokenId String
-	   | TokenConId String
-	   | TokenChar String
-	   | TokenStr String
-	   | TokenInt Int
-	   | TokenIf
-	   | TokenThen
-	   | TokenElse
-	   | TokenLet
-	   | TokenIn
-	   | TokenCase
-	   | TokenOf
-	   | TokenDo
-	   | TokenData
-	   | TokenType
-	   | TokenClass
-	   | TokenInstance
-	   | TokenWhere
+           | TokenConId String
+           | TokenChar String
+           | TokenStr String
+           | TokenInt Int
+           | TokenIf
+           | TokenThen
+           | TokenElse
+           | TokenLet
+           | TokenIn
+           | TokenCase
+           | TokenOf
+           | TokenDo
+           | TokenData
+           | TokenType
+           | TokenClass
+           | TokenInstance
+           | TokenWhere
            | TokenImport
            | TokenHiding
 
-	   | TokenDotDot
-	   | TokenCoco
-	   | TokenEq
-	   | TokenLambda
-	   | TokenBar
-	   | TokenLArrow
-	   | TokenRArrow
-	   | TokenAt
-	   | TokenTilde
-	   | TokenImply
+           | TokenDotDot
+           | TokenCoco
+           | TokenEq
+           | TokenLambda
+           | TokenBar
+           | TokenLArrow
+           | TokenRArrow
+           | TokenAt
+           | TokenTilde
+           | TokenImply
 
-	   | TokenLParen
-	   | TokenRParen
-	   | TokenLBrace
-	   | TokenRBrace
-	   | TokenLBracket
-	   | TokenRBracket
-	   | TokenComma
-	   | TokenSemicolon
-	   | TokenWildcard
+           | TokenLParen
+           | TokenRParen
+           | TokenLBrace
+           | TokenRBrace
+           | TokenLBracket
+           | TokenRBracket
+           | TokenComma
+           | TokenSemicolon
+           | TokenWildcard
 
-	   | TokenOp String
-	   | TokenConOp String
-	     deriving (Show, Eq)
+           | TokenOp String
+           | TokenConOp String
+             deriving (Show, Eq)
 
 lexer :: String -> String -> [(Token, Pos.SourcePos)]
 lexer fname = map parsecToken . layout . annotate . alexScanTokens
@@ -303,8 +303,8 @@ lexer' fname = map parsecToken . alexScanTokens
     where parsecToken (tok, AlexPn _ ln col) = (tok, Pos.newPos fname ln col)
 
 data AnToken = Layout Int
-	     | Indent Int
-	     | Token (Token, AlexPosn)
+             | Indent Int
+             | Token (Token, AlexPosn)
 
 annotate :: [(Token, AlexPosn)] -> [AnToken]
 annotate tps = annotate2 0 tps
@@ -315,10 +315,10 @@ annotate1 line (t@(tok, AlexPn _ ln col) : tps)
     | line < ln = Indent col : rest
     | otherwise = rest
     where rest = Token t : (next tok) ln tps
-	  next TokenLet = annotate2
-	  next TokenWhere = annotate2
-	  next TokenOf = annotate2
-	  next _ = annotate1
+          next TokenLet = annotate2
+          next TokenWhere = annotate2
+          next TokenOf = annotate2
+          next _ = annotate1
 
 annotate2 :: Int -> [(Token, AlexPosn)] -> [AnToken]
 annotate2 line tps@((TokenLBrace, _):_) = annotate1 line tps
@@ -401,30 +401,30 @@ alexScan input (sc)
 
 alexScanUser user input (sc)
   = case alex_scan_tkn user input (0) input sc AlexNone of
-	(AlexNone, input') ->
-		case alexGetByte input of
-			Nothing -> 
+        (AlexNone, input') ->
+                case alexGetByte input of
+                        Nothing -> 
 
 
 
-				   AlexEOF
-			Just _ ->
+                                   AlexEOF
+                        Just _ ->
 
 
 
-				   AlexError input'
+                                   AlexError input'
 
-	(AlexLastSkip input'' len, _) ->
-
-
-
-		AlexSkip input'' len
-
-	(AlexLastAcc k input''' len, _) ->
+        (AlexLastSkip input'' len, _) ->
 
 
 
-		AlexToken input''' len k
+                AlexSkip input'' len
+
+        (AlexLastAcc k input''' len, _) ->
+
+
+
+                AlexToken input''' len k
 
 
 -- Push the input through the DFA, remembering the most recent accepting
@@ -433,7 +433,7 @@ alexScanUser user input (sc)
 alex_scan_tkn user orig_input len input s last_acc =
   input `seq` -- strict in the input
   let 
-	new_acc = (check_accs (alex_accept `quickIndex` (s)))
+        new_acc = (check_accs (alex_accept `quickIndex` (s)))
   in
   new_acc `seq`
   case alexGetByte input of
@@ -442,35 +442,35 @@ alex_scan_tkn user orig_input len input s last_acc =
 
 
 
-	let
-		(base) = alexIndexInt32OffAddr alex_base s
-		((ord_c)) = fromIntegral c
-		(offset) = (base + ord_c)
-		(check)  = alexIndexInt16OffAddr alex_check offset
-		
-		(new_s) = if (offset >= (0)) && (check == ord_c)
-			  then alexIndexInt16OffAddr alex_table offset
-			  else alexIndexInt16OffAddr alex_deflt s
-	in
-	case new_s of 
-	    (-1) -> (new_acc, input)
-		-- on an error, we want to keep the input *before* the
-		-- character that failed, not after.
-    	    _ -> alex_scan_tkn user orig_input (if c < 0x80 || c >= 0xC0 then (len + (1)) else len)
+        let
+                (base) = alexIndexInt32OffAddr alex_base s
+                ((ord_c)) = fromIntegral c
+                (offset) = (base + ord_c)
+                (check)  = alexIndexInt16OffAddr alex_check offset
+                
+                (new_s) = if (offset >= (0)) && (check == ord_c)
+                          then alexIndexInt16OffAddr alex_table offset
+                          else alexIndexInt16OffAddr alex_deflt s
+        in
+        case new_s of 
+            (-1) -> (new_acc, input)
+                -- on an error, we want to keep the input *before* the
+                -- character that failed, not after.
+            _ -> alex_scan_tkn user orig_input (if c < 0x80 || c >= 0xC0 then (len + (1)) else len)
                                                 -- note that the length is increased ONLY if this is the 1st byte in a char encoding)
-			new_input new_s new_acc
+                        new_input new_s new_acc
 
   where
-	check_accs [] = last_acc
-	check_accs (AlexAcc a : _) = AlexLastAcc a input (len)
-	check_accs (AlexAccSkip : _)  = AlexLastSkip  input (len)
-	check_accs (AlexAccPred a predx : rest)
-	   | predx user orig_input (len) input
-	   = AlexLastAcc a input (len)
-	check_accs (AlexAccSkipPred predx : rest)
-	   | predx user orig_input (len) input
-	   = AlexLastSkip input (len)
-	check_accs (_ : rest) = check_accs rest
+        check_accs [] = last_acc
+        check_accs (AlexAcc a : _) = AlexLastAcc a input (len)
+        check_accs (AlexAccSkip : _)  = AlexLastSkip  input (len)
+        check_accs (AlexAccPred a predx : rest)
+           | predx user orig_input (len) input
+           = AlexLastAcc a input (len)
+        check_accs (AlexAccSkipPred predx : rest)
+           | predx user orig_input (len) input
+           = AlexLastSkip input (len)
+        check_accs (_ : rest) = check_accs rest
 
 data AlexLastAcc a
   = AlexNone
@@ -507,11 +507,11 @@ alexPrevCharIsOneOf arr _ input _ _ = arr ! alexInputPrevChar input
 --alexRightContext :: Int -> AlexAccPred _
 alexRightContext (sc) user _ _ input = 
      case alex_scan_tkn user input (0) input sc AlexNone of
-	  (AlexNone, _) -> False
-	  _ -> True
-	-- TODO: there's no need to find the longest
-	-- match when checking the right context, just
-	-- the first match will do.
+          (AlexNone, _) -> False
+          _ -> True
+        -- TODO: there's no need to find the longest
+        -- match when checking the right context, just
+        -- the first match will do.
 
 -- used by wrappers
 iUnbox (i) = i

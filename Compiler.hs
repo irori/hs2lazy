@@ -6,10 +6,10 @@ import PPrint () -- for (Show Expr)
 programToExpr :: Program -> Expr
 programToExpr bgs = foldr Let (mainExpr (last bgs)) bgs'
     where bgs' = regroup (init bgs)
-	  mainExpr :: BindGroup -> Expr
-	  mainExpr bg = case bindings bg of
-			[("@main", [([], Rhs e)])] -> e
-			_ -> error "Illegal program entry point"
+          mainExpr :: BindGroup -> Expr
+          mainExpr bg = case bindings bg of
+                        [("@main", [([], Rhs e)])] -> e
+                        _ -> error "Illegal program entry point"
 
 regroup :: [BindGroup] -> [BindGroup]
 regroup bgs = [([], [is]) | is <- iss]
@@ -47,8 +47,8 @@ compileExpr (Ap e1 e2) = compileExpr e1 `SAp` compileExpr e2
 compileExpr (Let bg e)
     = case map compileDef (bindings bg) of
       [(i, v)] -> case (abstract i e') of
-		  SVar "K" `SAp` _ -> e'
-		  e''              -> e'' `SAp` removeSelfRec i v
+                  SVar "K" `SAp` _ -> e'
+                  e''              -> e'' `SAp` removeSelfRec i v
       defs     -> compileMultipleDefs e' defs
     where e' = compileExpr e
 compileExpr (Lambda a) = compileAlt a
@@ -70,10 +70,10 @@ compileMultipleDefs e defs
     | not $ any (flip refers e) (map fst defs) = e
     | otherwise = SAp lhs rhs
     where (is, vals) = unzip defs
-	  lhs = uAbs is e
-	  rhs = SVar "Y" `SAp` uAbs is (mklist vals)
-	  mklist []     = SVar "nil"
-	  mklist (x:xs) = SVar "cons" `SAp` x `SAp` mklist xs
+          lhs = uAbs is e
+          rhs = SVar "Y" `SAp` uAbs is (mklist vals)
+          mklist []     = SVar "nil"
+          mklist (x:xs) = SVar "cons" `SAp` x `SAp` mklist xs
 
 uAbs :: [Id] -> SKI -> SKI
 uAbs [] e     = SVar "K" `SAp` e
@@ -86,7 +86,7 @@ compileAlt (p:ps, e) = error ("malformed pattern " ++ show p)
 
 abstract :: Id -> SKI -> SKI
 abstract i v@(SVar i') | i == i' = SVar "I"
-		       | otherwise = SVar "K" `SAp` v
+                       | otherwise = SVar "K" `SAp` v
 abstract i (SAp e1 e2)
     | refers i e1 || refers i e2 =
         sap (SVar "S") [abstract i e1, abstract i e2]

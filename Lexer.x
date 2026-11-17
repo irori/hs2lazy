@@ -8,38 +8,38 @@ import qualified Text.ParserCombinators.Parsec.Pos as Pos
 
 %wrapper "posn"
 
-$l = [a-zA-Z]				-- letters
-$d = 0-9				-- digits
-$i = [$l$d\_\']				-- identifier character
-$s = [!\#\$\%&\*\+\-\.\/:\<=>\?@\\\|\~]	-- symbolic char
-@e = \\([abfnrtv\"\'\\]|$d{1,3})	-- character escape
-@c = $printable#[\"\\]|@e		-- string character
-@g = \\$white+\\			-- string gap
+$l = [a-zA-Z]                           -- letters
+$d = 0-9                                -- digits
+$i = [$l$d\_\']                         -- identifier character
+$s = [!\#\$\%&\*\+\-\.\/:\<=>\?@\\\|\~] -- symbolic char
+@e = \\([abfnrtv\"\'\\]|$d{1,3})        -- character escape
+@c = $printable#[\"\\]|@e               -- string character
+@g = \\$white+\\                        -- string gap
 
 tokens :-
 
-  $white+			;  -- white space
-  "--".*			;  -- line comment
-  "{-"([~\-]|\-+[~\-\}]|\n)*\-+\}	;  -- comment
-  [\,\(\)\[\]_\{\;\}]		{ single }  -- single char token
-  $d+				{ dec }  -- signed integer literal
-  0[oO][0-7]+			{ oct }  -- signed octal literal
-  0[xX][0-9a-fA-F]+		{ hex }  -- signed hexadecimal literal
-  \'(@c|\")\'			{ ch }  -- character literal
-  \"(@c|@g)*\"			{ str }  -- string literal
-  $l$i*				{ ide }  -- alphabetic identifier
-  $s+				{ sym }  -- symbolic identifier
+  $white+                       ;  -- white space
+  "--".*                        ;  -- line comment
+  "{-"([~\-]|\-+[~\-\}]|\n)*\-+\}       ;  -- comment
+  [\,\(\)\[\]_\{\;\}]           { single }  -- single char token
+  $d+                           { dec }  -- signed integer literal
+  0[oO][0-7]+                   { oct }  -- signed octal literal
+  0[xX][0-9a-fA-F]+             { hex }  -- signed hexadecimal literal
+  \'(@c|\")\'                   { ch }  -- character literal
+  \"(@c|@g)*\"                  { str }  -- string literal
+  $l$i*                         { ide }  -- alphabetic identifier
+  $s+                           { sym }  -- symbolic identifier
 
 {
 
 single = mtk (single' . head)
-dec	= mtk (TokenInt . read)
-oct	= mtk (TokenInt . fst . head . readOct . drop 2)
-hex	= mtk (TokenInt . fst . head . readHex . drop 2)
-ch	= mtk (TokenChar . unescapeLit)
-str	= mtk (TokenStr . unescapeLit)
-ide	= mtk ide'
-sym	= mtk sym'
+dec     = mtk (TokenInt . read)
+oct     = mtk (TokenInt . fst . head . readOct . drop 2)
+hex     = mtk (TokenInt . fst . head . readHex . drop 2)
+ch      = mtk (TokenChar . unescapeLit)
+str     = mtk (TokenStr . unescapeLit)
+ide     = mtk ide'
+sym     = mtk sym'
 
 unescapeLit = unescape . init . tail
 unescape [] = []
@@ -100,50 +100,50 @@ mtk :: (String -> Token) -> AlexPosn -> String -> (Token, AlexPosn)
 mtk f p s = (f s, p)
 
 data Token = TokenId String
-	   | TokenConId String
-	   | TokenChar String
-	   | TokenStr String
-	   | TokenInt Int
-	   | TokenIf
-	   | TokenThen
-	   | TokenElse
-	   | TokenLet
-	   | TokenIn
-	   | TokenCase
-	   | TokenOf
-	   | TokenDo
-	   | TokenData
-	   | TokenType
-	   | TokenClass
-	   | TokenInstance
-	   | TokenWhere
+           | TokenConId String
+           | TokenChar String
+           | TokenStr String
+           | TokenInt Int
+           | TokenIf
+           | TokenThen
+           | TokenElse
+           | TokenLet
+           | TokenIn
+           | TokenCase
+           | TokenOf
+           | TokenDo
+           | TokenData
+           | TokenType
+           | TokenClass
+           | TokenInstance
+           | TokenWhere
            | TokenImport
            | TokenHiding
 
-	   | TokenDotDot
-	   | TokenCoco
-	   | TokenEq
-	   | TokenLambda
-	   | TokenBar
-	   | TokenLArrow
-	   | TokenRArrow
-	   | TokenAt
-	   | TokenTilde
-	   | TokenImply
+           | TokenDotDot
+           | TokenCoco
+           | TokenEq
+           | TokenLambda
+           | TokenBar
+           | TokenLArrow
+           | TokenRArrow
+           | TokenAt
+           | TokenTilde
+           | TokenImply
 
-	   | TokenLParen
-	   | TokenRParen
-	   | TokenLBrace
-	   | TokenRBrace
-	   | TokenLBracket
-	   | TokenRBracket
-	   | TokenComma
-	   | TokenSemicolon
-	   | TokenWildcard
+           | TokenLParen
+           | TokenRParen
+           | TokenLBrace
+           | TokenRBrace
+           | TokenLBracket
+           | TokenRBracket
+           | TokenComma
+           | TokenSemicolon
+           | TokenWildcard
 
-	   | TokenOp String
-	   | TokenConOp String
-	     deriving (Show, Eq)
+           | TokenOp String
+           | TokenConOp String
+             deriving (Show, Eq)
 
 lexer :: String -> String -> [(Token, Pos.SourcePos)]
 lexer fname = map parsecToken . layout . annotate . alexScanTokens
@@ -154,8 +154,8 @@ lexer' fname = map parsecToken . alexScanTokens
     where parsecToken (tok, AlexPn _ ln col) = (tok, Pos.newPos fname ln col)
 
 data AnToken = Layout Int
-	     | Indent Int
-	     | Token (Token, AlexPosn)
+             | Indent Int
+             | Token (Token, AlexPosn)
 
 annotate :: [(Token, AlexPosn)] -> [AnToken]
 annotate tps = annotate2 0 tps
@@ -166,10 +166,10 @@ annotate1 line (t@(tok, AlexPn _ ln col) : tps)
     | line < ln = Indent col : rest
     | otherwise = rest
     where rest = Token t : (next tok) ln tps
-	  next TokenLet = annotate2
-	  next TokenWhere = annotate2
-	  next TokenOf = annotate2
-	  next _ = annotate1
+          next TokenLet = annotate2
+          next TokenWhere = annotate2
+          next TokenOf = annotate2
+          next _ = annotate1
 
 annotate2 :: Int -> [(Token, AlexPosn)] -> [AnToken]
 annotate2 line tps@((TokenLBrace, _):_) = annotate1 line tps

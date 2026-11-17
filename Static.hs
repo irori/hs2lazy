@@ -18,9 +18,9 @@ analyze ce tds = (prog, impls ce', ce', assumps ce')
           synonyms = map (anTypeDecl dt) typeDecls
           envTrans = anClassDecls dt classDecls <:> anInstDecls dt instDecls
           Just ce' = envTrans ce
-	  bs = anVarDecls dt varDecls ++ anPatBinds dt patBinds
-	  sigs = concat (map (anSigDecl dt) sigDecls)
-	  (main, bs') = partition ((== "@main") . fst) bs
+          bs = anVarDecls dt varDecls ++ anPatBinds dt patBinds
+          sigs = concat (map (anSigDecl dt) sigDecls)
+          (main, bs') = partition ((== "@main") . fst) bs
           prog = makeBindGroups sigs bs' ++
                  [(expls ce', []), makeBindGroup sigs main]
 
@@ -30,7 +30,7 @@ splitDecls tds = (dataDecls, typeDecls, classDecls, instDecls,
           typeDecls = [td | P.TypeDecl td <- tds]
           classDecls = [cd | P.ClassDecl cd <- tds]
           instDecls = [id | P.InstDecl id <- tds]
-	  decls = [d | P.Decl d <- tds]
+          decls = [d | P.Decl d <- tds]
           varDecls = [vd | P.VarDecl vd <- decls]
           patBinds = [pb | P.PatBind pb <- decls]
           sigDecls = [sd | P.SigDecl sd <- decls]
@@ -40,7 +40,7 @@ anDecls dt decls = makeBindGroups sigs bs
     where bs   = collectBinds vds ++ pbs
           vds  = [anVarDecl dt a | P.VarDecl a <- decls]
           pbs  = anPatBinds dt [pe | P.PatBind pe <- decls]
-	  sigs = concat [anSigDecl dt sd | P.SigDecl sd <- decls]
+          sigs = concat [anSigDecl dt sd | P.SigDecl sd <- decls]
 
 anVarDecls :: DataType -> [(String, [P.Pat], P.Rhs)] -> [Impl]
 anVarDecls dt vds = collectBinds $ map (anVarDecl dt) vds
@@ -62,8 +62,8 @@ anPatBinds dt pes = concat [anPatBind dt n pe | (pe, n) <- zip pes [1..]]
 anPatBind :: DataType -> Int -> (P.Pat, P.Rhs) -> [Impl]
 anPatBind dt n (p, rhs) = conf : bs
     where conf = (newvar, [([], anRhs dt $ makeBindRhs p rhs)])
-	  bs   = patBindings (Var newvar) (anPat dt p)
-	  newvar = "Tmp#" ++ show n
+          bs   = patBindings (Var newvar) (anPat dt p)
+          newvar = "Tmp#" ++ show n
 
 makeBindRhs :: P.Pat -> P.Rhs -> P.Rhs
 makeBindRhs p (P.Rhs e ds) = P.Rhs e' ds
@@ -82,19 +82,19 @@ makeBindGroups sigs bs = map (makeBindGroup sigs) (dependency bs)
 makeBindGroup :: [(Id, Scheme)] -> [Impl] -> BindGroup
 makeBindGroup sigs bs = (expls, [impls])
     where bs' = map makeBind bs
-	  impls = [impl | Left impl <- bs']
-	  expls = [expl | Right expl <- bs']
-	  makeBind :: Impl -> Either Impl Expl
-	  makeBind (i, alts) = case lookup i sigs of
-			       Just sc -> Right (i, sc, alts)
-			       Nothing -> Left (i, alts)
+          impls = [impl | Left impl <- bs']
+          expls = [expl | Right expl <- bs']
+          makeBind :: Impl -> Either Impl Expl
+          makeBind (i, alts) = case lookup i sigs of
+                               Just sc -> Right (i, sc, alts)
+                               Nothing -> Left (i, alts)
 
 collectBinds :: [(Id, Alt)] -> [Impl]
 collectBinds [] = []
 collectBinds bs = (id, map snd bs1) : rest
     where (id, _) = head bs
-	  (bs1, bs2) = partition ((== id) . fst) bs
-	  rest = collectBinds bs2
+          (bs1, bs2) = partition ((== id) . fst) bs
+          rest = collectBinds bs2
 
 anExpr :: DataType -> P.Expr -> Expr
 anExpr dt (P.Var i) = Var i
@@ -140,7 +140,7 @@ anTypeAp tce (P.TyAp t1 t2) ts = anTypeAp tce t1 (anType tce t2 : ts)
 anTypeAp tce (P.TyTuple _) (t:ts) = error "bad application"
 anTypeAp tce (P.TyTuple ts) [] = foldl TAp ttc ts'
     where ttc = TCon (tupTycon (length ts))
-	  ts' = map (anType tce) ts
+          ts' = map (anType tce) ts
 anTypeAp tce (P.TyVar i) ts = foldl TAp (TVar (Tyvar i Star)) ts
 anTypeAp (tcs, syns) (P.TyCon i) ts =
     case (assoc i tcs, assoc i syns) of
@@ -174,8 +174,8 @@ anDataLhs :: P.Context -> String -> [String] -> Int -> [Int]
 anDataLhs ctx con vs n arities =
     (anContext ctx :=> foldl TAp (TCon tc) vs', tc)
     where k = foldr Kfun Star (replicate (length vs') Star)
-	  tc = Tycon con k n arities
-	  vs' = [TVar (Tyvar v Star) | v <- vs]
+          tc = Tycon con k n arities
+          vs' = [TVar (Tyvar v Star) | v <- vs]
 
 anConstr :: TyconEnv -> Qual Type -> P.Constr -> (Id, Int, Scheme)
 anConstr tce (ps :=> dt) (i, ts) =
