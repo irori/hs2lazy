@@ -14,7 +14,13 @@ module Data.List (find, (++), head, last, tail, init, null, length, (!!), map,
 
 module Data.Maybe (Maybe(..), maybe, listToMaybe) where
 
-module System.IO (hSetBuffering, stdout, Buffering(..)) where
+module Control.Monad (Functor(..), Monad(..), MonadPlus(..), mapM, mapM_,
+                     sequence, sequence_, (=<<), liftM, liftM2, when, unless,
+                     foldM, msum) where
+
+module System.IO (IO, putChar, putStr, putStrLn, print, getContents, interact,
+                  Handle, stdin, stdout, stderr, BufferMode(..),
+                  hSetBuffering) where
 
 module Prelude where
   infixr 9  .
@@ -326,16 +332,161 @@ module Prelude where
   toStream [] = Stream eof (toStream [])
   toStream (c:cs) = Stream c (toStream cs)
 
-  putStr :: String -> Stream -> Stream
-  putStr s _ = toStream s
+  id :: a -> a
+  id x = x
 
-  interact :: (String -> String) -> Stream -> Stream
-  interact f = toStream . f . fromStream
+  const :: a -> b -> a
+  const x _ = x
 
+  flip :: (a -> b -> c) -> b -> a -> c
+  flip f x y = f y x
 
-  -- Mock IO operations
-  (>>) :: a -> b -> b
-  (>>) x y = y
-  hSetBuffering x y = x
-  stdout = 1
-  data Buffering = NoBuffering
+  -- Monads
+
+  class Functor f where
+      fmap :: (a -> b) -> f a -> f b
+
+  class Functor f => Applicative f where
+      pure  :: a -> f a
+      (<*>) :: f (a -> b) -> f a -> f b
+
+  class Applicative m => Monad m where
+      (>>=)  :: m a -> (a -> m b) -> m b
+      (>>)   :: m a -> m b -> m b
+      return :: a -> m a
+
+      m >> k = m >>= \_ -> k
+      return = pure
+
+  class Monad m => MonadFail m where
+      fail :: String -> m a
+
+  class Monad m => MonadPlus m where
+      mzero :: m a
+      mplus :: m a -> m a -> m a
+
+  instance Functor Maybe where
+      fmap f Nothing  = Nothing
+      fmap f (Just x) = Just (f x)
+
+  instance Applicative Maybe where
+      pure = Just
+      Just f  <*> m = fmap f m
+      Nothing <*> _ = Nothing
+
+  instance Monad Maybe where
+      Just x  >>= k = k x
+      Nothing >>= _ = Nothing
+
+  instance MonadFail Maybe where
+      fail _ = Nothing
+
+  instance MonadPlus Maybe where
+      mzero = Nothing
+      mplus Nothing ys = ys
+      mplus xs      _  = xs
+
+  instance Functor [] where
+      fmap = map
+
+  instance Applicative [] where
+      pure x    = [x]
+      fs <*> xs = concatMap (\f -> map f xs) fs
+
+  instance Monad [] where
+      xs >>= f = concatMap f xs
+
+  instance MonadFail [] where
+      fail _ = []
+
+  instance MonadPlus [] where
+      mzero = []
+      mplus = (++)
+
+  mapM :: Monad m => (a -> m b) -> [a] -> m [b]
+  mapM f as = sequence (map f as)
+
+  mapM_ :: Monad m => (a -> m b) -> [a] -> m ()
+  mapM_ f as = sequence_ (map f as)
+
+  sequence :: Monad m => [m a] -> m [a]
+  sequence = foldr mcons (return [])
+      where mcons p q = p >>= \x -> q >>= \y -> return (x : y)
+
+  sequence_ :: Monad m => [m a] -> m ()
+  sequence_ = foldr (>>) (return ())
+
+  (=<<) :: Monad m => (a -> m b) -> m a -> m b
+  f =<< x = x >>= f
+
+  liftM :: Monad m => (a -> b) -> m a -> m b
+  liftM f m = m >>= \x -> return (f x)
+
+  liftM2 :: Monad m => (a -> b -> c) -> m a -> m b -> m c
+  liftM2 f m1 m2 = m1 >>= \x -> m2 >>= \y -> return (f x y)
+
+  when :: Monad m => Bool -> m () -> m ()
+  when p s = if p then s else return ()
+
+  unless :: Monad m => Bool -> m () -> m ()
+  unless p s = if p then return () else s
+
+  foldM :: Monad m => (a -> b -> m a) -> a -> [b] -> m a
+  foldM f a []     = return a
+  foldM f a (x:xs) = f a x >>= \y -> foldM f y xs
+
+  msum :: MonadPlus m => [m a] -> m a
+  msum = foldr mplus mzero
+
+  -- Input and output. An action takes a continuation and the input, and
+  -- returns the output. The continuation takes the result and the rest of
+  -- the input. The program is runIO main.
+
+  data IO a = IO ((a -> Stream -> Stream) -> Stream -> Stream)
+
+  runIO :: IO () -> Stream -> Stream
+  runIO (IO m) = m (\_ _ -> toStream [])
+
+  instance Functor IO where
+      fmap f m = m >>= \x -> return (f x)
+
+  instance Applicative IO where
+      pure x    = IO (\k -> k x)
+      mf <*> mx = mf >>= \f -> mx >>= \x -> return (f x)
+
+  instance Monad IO where
+      IO m >>= f = IO (\k -> m (\x -> case f x of IO m' -> m' k))
+
+  instance MonadFail IO where
+      fail s = error s
+
+  putChar :: Char -> IO ()
+  putChar c = IO (\k inp -> Stream c (k () inp))
+
+  putStr :: String -> IO ()
+  putStr s = IO (\k inp -> foldr Stream (k () inp) s)
+
+  putStrLn :: String -> IO ()
+  putStrLn s = putStr (s ++ "\n")
+
+  print :: Show a => a -> IO ()
+  print x = putStrLn (show x)
+
+  -- The rest of the input is at its end.
+  getContents :: IO String
+  getContents = IO (\k inp -> k (fromStream inp) (toStream []))
+
+  interact :: (String -> String) -> IO ()
+  interact f = getContents >>= \s -> putStr (f s)
+
+  data Handle = Handle Int
+
+  stdin, stdout, stderr :: Handle
+  stdin  = Handle 0
+  stdout = Handle 1
+  stderr = Handle 2
+
+  data BufferMode = NoBuffering | LineBuffering | BlockBuffering (Maybe Int)
+
+  hSetBuffering :: Handle -> BufferMode -> IO ()
+  hSetBuffering _ _ = return ()

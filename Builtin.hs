@@ -290,6 +290,7 @@ skiError = SVar "I"
 
 expandBltin :: SKI -> SKI
 expandBltin (SAp (SVar "error") _) = skiError
+expandBltin (SVar "error") = SAp (SVar "K") skiError
 expandBltin (SAp e1 e2) = SAp (expandBltin e1) (expandBltin e2)
 expandBltin (SVar v) = case lookup v builtins of
                          Just e -> e

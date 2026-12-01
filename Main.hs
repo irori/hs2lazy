@@ -16,7 +16,7 @@ import PPrint (showProgram)
 
 compile s = (prog, as ++ a, expr2, ski2, ce')
     where (prog, is, ce', as) = S.analyze ce topdecls
-          topdecls = P.Decl (P.VarDecl ("@main", [], P.Rhs (P.Var "Main.main") []))
+          topdecls = P.Decl (P.VarDecl ("@main", [], P.Rhs (P.Ap (P.Var "runIO") (P.Var "Main.main")) []))
                      : rename (P.parse (L.lexer s))
           as' = as ++ T.preludeAssumptions
           (a, prog') = T.tiProgram ce' as' prog

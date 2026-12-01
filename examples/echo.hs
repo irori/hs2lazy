@@ -1,1 +1,1 @@
-main stdin = stdin
+main = interact id
