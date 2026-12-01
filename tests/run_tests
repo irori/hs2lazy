@@ -1,11 +1,17 @@
 #!/bin/sh
 # Usage: tests/run_tests TEST.hs ...
+# If TEST.in exists, it is the standard input of the program.
 
 status=0
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
 for t in "$@"
 do
     name=${t%.hs}
-    if ./hs2lazy examples/hs2lazy-prelude.hs "$t" | lazyk | diff -u "$name.out" -
+    input=$name.in
+    [ -e "$input" ] || input=/dev/null
+    if ./hs2lazy examples/hs2lazy-prelude.hs "$t" >"$tmp" &&
+       lazyk "$tmp" <"$input" | diff -u "$name.out" -
     then
         echo "PASS $name"
     else

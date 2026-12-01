@@ -365,7 +365,7 @@ exp10 = do tokenLambda
              tokenElse; e3 <- expr
              return (bltinApp "IF" [e1, e2, e3])
     <|> do { tokenCase; e <- expr; tokenOf; a <- alts; return (Case e a) }
-    <|> do { tokenDo; fail "not implemented" }
+    <|> do { tokenDo; ss <- braceList stmt; doExp ss }
     <|> fexp
 
 fexp :: HsParser Expr
@@ -415,6 +415,25 @@ bracketExp = do { tokenRBracket; return (Con "[]") }
                        <|> do e3 <- expr
                               tokenRBracket
                               return (bltinApp ("Prelude." ++ f ++ "To") (es ++ [e3]))
+
+-- A statement of a do expression is a qualifier (Qual) too.
+stmt :: HsParser Qual
+stmt = qual
+
+-- The translation of do expressions (Haskell 98 Report, section 3.14).
+doExp :: [Qual] -> HsParser Expr
+doExp [QGuard e] = return e
+doExp (QGuard e : ss) = do { e' <- doExp ss; return (ap2 (Var "Prelude.>>") e e') }
+doExp (QGen p@(PVar _) e : ss) =
+    do { e' <- doExp ss; return (ap2 (Var "Prelude.>>=") e (Lambda [p] e')) }
+doExp (QGen p e : ss) = do e' <- doExp ss
+                           return (ap2 (Var "Prelude.>>=") e (ok e'))
+    where ok e' = Lambda [PVar "@do"]
+                         (Case (Var "@do") [(p, Rhs e' []),
+                                            (Wildcard, Rhs (Ap (Var "Prelude.fail") msg) [])])
+          msg = LitStr "pattern match failure in do expression"
+doExp (QLet ds : ss) = do { e <- doExp ss; return (Let ds e) }
+doExp _ = fail "the last statement in a do block must be an expression"
 
 qual :: HsParser Qual
 qual = do p <- try (do { p <- pat; tokenLArrow; return p })
