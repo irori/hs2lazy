@@ -409,10 +409,10 @@ bracketExp = do { tokenRBracket; return (Con "[]") }
                                   return (foldr cons (Con "[]") (e1 : e2 : es))
                   <|> do { tokenRBracket; return (cons e1 (Con "[]")) }
     -- [e1 ..] or [e1 .. e3], after ".."
-    where enumFrom' f es = do { tokenRBracket; return (bltinApp f es) }
+    where enumFrom' f es = do { tokenRBracket; return (bltinApp ("Prelude." ++ f) es) }
                        <|> do e3 <- expr
                               tokenRBracket
-                              return (bltinApp (f ++ "To") (es ++ [e3]))
+                              return (bltinApp ("Prelude." ++ f ++ "To") (es ++ [e3]))
 
 qual :: HsParser Qual
 qual = do p <- try (do { p <- pat; tokenLArrow; return p })
@@ -429,8 +429,8 @@ listComp e [] = cons e (Con "[]")
 listComp e (QGuard b : qs) = bltinApp "IF" [b, listComp e qs, Con "[]"]
 listComp e (QLet ds : qs) = Let ds (listComp e qs)
 listComp e (QGen p@(PVar _) l : qs) =
-    bltinApp "concatMap" [Lambda [p] (listComp e qs), l]
-listComp e (QGen p l : qs) = bltinApp "concatMap" [ok, l]
+    bltinApp "Prelude.concatMap" [Lambda [p] (listComp e qs), l]
+listComp e (QGen p l : qs) = bltinApp "Prelude.concatMap" [ok, l]
     where ok = Lambda [PVar "@lc"]
                       (Case (Var "@lc") [(p, Rhs (listComp e qs) []),
                                          (Wildcard, Rhs (Con "[]") [])])
