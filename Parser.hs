@@ -300,7 +300,9 @@ btype :: HsParser Type
 btype = chainl1 atype (return TyAp)
 
 atype :: HsParser Type
-atype = do { t <- brackets type_; return (TyAp (TyCon "[]") t) }
+atype = do tokenLBracket
+           do { tokenRBracket; return (TyCon "[]") }
+             <|> do { t <- type_; tokenRBracket; return (TyAp (TyCon "[]") t) }
     <|> do ts <- parenList type_
            case ts of
              [t] -> return t

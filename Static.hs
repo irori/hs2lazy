@@ -1,5 +1,5 @@
 module Static where
-import Data.List(union, partition, (\\))
+import Data.List(nub, union, partition, (\\))
 import qualified Data.List(find)
 import Syntax
 import qualified Parser as P
@@ -75,7 +75,11 @@ makeBindRhs p (P.Guarded gds ds) = P.Guarded gds' ds
 
 anSigDecl :: DataType -> ([Id], P.Context, P.Type) -> [(Id, Scheme)]
 anSigDecl (tce, _) (is, ctx, t) = [(i, sc) | i <- is]
-    where sc = quantifyAll (anContext ctx :=> anType tce t)
+    where sc = anQualType tce ctx t
+
+anQualType :: TyconEnv -> P.Context -> P.Type -> Scheme
+anQualType tce ctx t = quantifyAll (anContext ke ctx :=> anType ke tce t)
+    where ke = kindEnv (t : map snd ctx)
 
 makeBindGroups :: [(Id, Scheme)] -> [Impl] -> [BindGroup]
 makeBindGroups sigs bs = map (makeBindGroup sigs) (dependency bs)
@@ -117,8 +121,7 @@ anExpr dt (P.Ap e1 e2) = Ap (anExpr dt e1) (anExpr dt e2)
 anExpr dt (P.Let ds e) = foldr Let (anExpr dt e) (anDecls dt ds)
 anExpr dt (P.Lambda ps e) =
     Lambda (map (anPat dt) ps, Rhs $ anExpr dt e)
-anExpr dt@(tce, _) (P.ESign e ctx t) =
-    ESign (anExpr dt e) (quantifyAll (anContext ctx :=> anType tce t))
+anExpr dt@(tce, _) (P.ESign e ctx t) = ESign (anExpr dt e) (anQualType tce ctx t)
 anExpr dt (P.Case e as) =
     Case (anExpr dt e) [(anPat dt p, anRhs dt rhs) | (p, rhs) <- as]
 
@@ -135,21 +138,40 @@ anPat dt (P.PStr s) = foldr (\c e -> pCons (PLit $ LitChar [c]) e) pNil s
 anPat dt (P.AsPat i p) = PAs i (anPat dt p)
 anPat dt P.Wildcard = PWildcard
 
-anContext :: P.Context -> [Pred]
-anContext = map anPred
-    where anPred (id, t) = IsIn id (anType ([],[]) t)
+-- The kinds of the type variables in some types, from how they are applied:
+-- a variable applied to n types has the kind * -> ... -> * with n arrows.
+-- (This is not kind inference, but Haskell 98 programs rarely need more.)
+type KindEnv = [(Id, Kind)]
 
-anType :: TyconEnv -> P.Type -> Type
-anType tce t = anTypeAp tce t []
+kindEnv :: [P.Type] -> KindEnv
+kindEnv ts = [(v, foldr Kfun Star (replicate (maximum ns) Star))
+              | v <- nub (map fst vns), let ns = [n | (v', n) <- vns, v' == v]]
+    where vns = concatMap (arities 0) ts
+          arities n (P.TyAp t1 t2) = arities (n + 1) t1 ++ arities 0 t2
+          arities n (P.TyVar v) = [(v, n)]
+          arities n (P.TyTuple ts) = concatMap (arities 0) ts
+          arities n (P.TyCon _) = []
 
-anTypeAp :: TyconEnv -> P.Type -> [Type] -> Type
-anTypeAp tce (P.TyAp t1 t2) ts = anTypeAp tce t1 (anType tce t2 : ts)
-anTypeAp tce (P.TyTuple _) (t:ts) = error "bad application"
-anTypeAp tce (P.TyTuple ts) [] = foldl TAp ttc ts'
+tyvar :: KindEnv -> Id -> Tyvar
+tyvar ke v = case lookup v ke of
+               Just k -> Tyvar v k
+               Nothing -> Tyvar v Star
+
+anContext :: KindEnv -> P.Context -> [Pred]
+anContext ke = map anPred
+    where anPred (id, t) = IsIn id (anType ke ([],[]) t)
+
+anType :: KindEnv -> TyconEnv -> P.Type -> Type
+anType ke tce t = anTypeAp ke tce t []
+
+anTypeAp :: KindEnv -> TyconEnv -> P.Type -> [Type] -> Type
+anTypeAp ke tce (P.TyAp t1 t2) ts = anTypeAp ke tce t1 (anType ke tce t2 : ts)
+anTypeAp ke tce (P.TyTuple _) (t:ts) = error "bad application"
+anTypeAp ke tce (P.TyTuple ts) [] = foldl TAp ttc ts'
     where ttc = TCon (tupTycon (length ts))
-          ts' = map (anType tce) ts
-anTypeAp tce (P.TyVar i) ts = foldl TAp (TVar (Tyvar i Star)) ts
-anTypeAp (tcs, syns) (P.TyCon i) ts =
+          ts' = map (anType ke tce) ts
+anTypeAp ke tce (P.TyVar i) ts = foldl TAp (TVar (tyvar ke i)) ts
+anTypeAp ke (tcs, syns) (P.TyCon i) ts =
     case (assoc i tcs, assoc i syns) of
     (Just tc, _) -> foldl TAp (TCon tc) ts
     (_, Just s@(Synonym i _ vs _)) ->
@@ -170,33 +192,34 @@ anDataDecls syns dts = (tcenv, constrs)
 anDataDecl :: TyconEnv -> (P.Context, String, [String], [P.Constr])
               -> (Tycon, [Const])
 anDataDecl tce (ctx, con, vs, cs) = (tc, consts)
-    where (qt, tc) = anDataLhs ctx con vs (length cs) arities
+    where (qt, tc) = anDataLhs ke ctx con vs (length cs) arities
+          ke = kindEnv (concat (map snd cs))
           consts = [Const { conName=i, conArity=a, conTag=tag,
                                      conTycon=tc, conScheme=sc}
-              | (tag, (i, a, sc)) <- zip [1..] $ map (anConstr tce qt) cs]
+              | (tag, (i, a, sc)) <- zip [1..] $ map (anConstr ke tce qt) cs]
           arities = [conArity c | c <- consts]
 
-anDataLhs :: P.Context -> String -> [String] -> Int -> [Int]
+anDataLhs :: KindEnv -> P.Context -> String -> [String] -> Int -> [Int]
           -> (Qual Type, Tycon)
-anDataLhs ctx con vs n arities =
-    (anContext ctx :=> foldl TAp (TCon tc) vs', tc)
-    where k = foldr Kfun Star (replicate (length vs') Star)
+anDataLhs ke ctx con vs n arities =
+    (anContext ke ctx :=> foldl TAp (TCon tc) vs', tc)
+    where k = foldr Kfun Star (map kind vs')
           tc = Tycon con k n arities
-          vs' = [TVar (Tyvar v Star) | v <- vs]
+          vs' = [TVar (tyvar ke v) | v <- vs]
 
-anConstr :: TyconEnv -> Qual Type -> P.Constr -> (Id, Int, Scheme)
-anConstr tce (ps :=> dt) (i, ts) =
+anConstr :: KindEnv -> TyconEnv -> Qual Type -> P.Constr -> (Id, Int, Scheme)
+anConstr ke tce (ps :=> dt) (i, ts) =
     case tv ts' \\ tv dt of
       [] -> (i, length ts', quantifyAll (ps :=> foldr fn dt ts'))
       (Tyvar i _ : _) -> error ("Undefined type variable " ++ i)
-    where ts' = map (anType tce) ts
+    where ts' = map (anType ke tce) ts
 
 anTypeDecl :: DataType -> (String, [String], P.Type) -> Synonym
 anTypeDecl (tce,_) (id, vs, t) = Synonym id k vs' t'
-    where k   = foldr Kfun Star (replicate (length vs) Star)
-          vs' = [Tyvar v Star | v <- vs]
-          t'  = anType tce t
-  -- FIXME: kind inference needed
+    where k   = foldr Kfun Star (map kind vs')
+          vs' = map (tyvar ke) vs
+          t'  = anType ke tce t
+          ke  = kindEnv [t]
 
 -----------------------------------------------------------------------------
 -- class declaration
@@ -248,8 +271,9 @@ anInstDecl :: DataType -> (P.Context, String, P.Type, [P.Decl])
 anInstDecl dt@(tce,_) (ctx, id, t, decls) ce =
     (addinst <:> T.addExpls es <:> T.addImpls [dict]) ce
     where addinst = T.addInst ps p (Var dictid)
-          ps      = anContext ctx
-          t'      = anType tce t
+          ps      = anContext ke ctx
+          t'      = anType ke tce t
+          ke      = kindEnv (t : map snd ctx)
           p       = IsIn id t'
           dataid  = makeDataId t'
           dictid  = id ++ dataid
