@@ -521,7 +521,7 @@ resolveExpr re (ESign e sc) = ESign (resolveExpr re e) sc
 resolveExpr re e@(RecPH i) = case lookup i (reRec re) of
                                  Just e' -> resolveExpr re e'
                                  Nothing -> e
-resolveExpr re e@(ClassPH p@(IsIn _ v)) =
+resolveExpr re e@(ClassPH p) =
     case lookup p' (reParam re) of
       Just e' -> e'
       Nothing ->
@@ -531,7 +531,7 @@ resolveExpr re e@(ClassPH p@(IsIn _ v)) =
                 case resolveSuper re pes p' of
                   Just e' -> e'
                   Nothing -> e
-    where p' = reApply re p
+    where p'@(IsIn _ v) = reApply re p
           pes = [pe | pe@(IsIn _ v', _) <- reParam re, v == v']
 
 resolveSuper :: ResolveEnv -> [(Pred, Expr)] -> Pred -> Maybe Expr
