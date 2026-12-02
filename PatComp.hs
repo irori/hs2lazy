@@ -82,23 +82,10 @@ pcExpr c = return c
 matchError :: Expr
 matchError = Ap (Var "error") (Lit $ LitStr $ "Non-exhaustive patterns")
 
+-- The bindings of the variables of a pattern binding p = v: each variable
+-- is bound to case v of p -> variable (Haskell 98 Report, section 4.4.3.2).
 patBindings :: Expr -> Pat -> [Impl]
-patBindings v (PVar i) = [(i, [([], Rhs v)])]
-patBindings _ PWildcard = []
-patBindings v (PAs i p) = (i, [([], Rhs v)]) : patBindings v p
-patBindings v (PLit _) = []
-patBindings v (PCon con pats)
-    = concat [patBindings (makeSel con n v) p | (p, n) <- zip pats [1..]]
-
-makeSel :: Const -> Int -> Expr -> Expr
---makeSel con i e = ap (Var "SEL") [Lit (LitInt i), e]
-makeSel con i e = expr
-    where vs = ["@@"++show v | v <- [1..(conArity con)]]
-          body = Rhs $ Var $ vs !! (i-1)
-          receiver = Lambda ([PVar v | v <- vs], body)
-          expr = ap e [if i == conTag con then receiver else eError
-                       | i <- [1..(tyconNumCon $ conTycon con)]]
-          eError = Ap (Var "error") (Lit $ LitStr $ "!?")
+patBindings v p = [(i, [([], Rhs (Case v [(p, Rhs (Var i))]))]) | i <- patVars p]
 
 type Equation = Alt
 
