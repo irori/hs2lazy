@@ -190,7 +190,7 @@ decls = braceList decl
 
 decl :: HsParser Decl
 decl = gendecl
-   <|> do (id, pats) <- try funlhs
+   <|> do (id, pats) <- try (do { l <- funlhs; lookAhead (tokenEq <|> tokenBar); return l })
           r <- rhs
           return (VarDecl (id, pats, r))
    <|> do pat <- opPat
@@ -235,10 +235,13 @@ constrs :: HsParser [Constr]
 constrs = sepBy1 constr tokenBar
 
 constr :: HsParser Constr
-constr = do id <- con
+constr = try (do t1 <- btype
+                 op <- consym <|> backquoted conid
+                 t2 <- btype
+                 return (op, [t1, t2]))
+     <|> do id <- con
             ts <- many atype
             return (id, ts)
-  -- <|> infix conop <|> fielddecl
 
 -----------------------------------------------------------------------------
 -- types
@@ -488,6 +491,9 @@ funlhs = try (do p1 <- opPat
                  v <- qvarop
                  p2 <- opPat
                  return (v, [p1, p2]))
+     <|> try (do (v, ps) <- parens funlhs
+                 ps' <- many1 apat
+                 return (v, ps ++ ps'))
      <|> do v <- var
             ps <- many apat
             return (v, ps)

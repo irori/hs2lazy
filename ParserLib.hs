@@ -6,7 +6,7 @@
 -- the next token is a parse error (the parse-error(t) rule).
 module ParserLib (Parser, ParseError, runParser, (<|>), try, many, many1,
                   skipMany, option, sepBy, sepBy1, chainl1, chainr1, between,
-                  unexpected, token', eof, block, implicitBlock) where
+                  lookAhead, unexpected, token', eof, block, implicitBlock) where
 import Control.Monad (liftM)
 import Lexer
 
@@ -97,6 +97,11 @@ try :: Parser a -> Parser a
 try p = Parser (\s -> case runP p s of
                           Error _ e -> Error False e
                           r -> r)
+
+lookAhead :: Parser a -> Parser a
+lookAhead p = Parser (\s -> case runP p s of
+                              Ok x _ _ -> Ok x False s
+                              Error _ e -> Error False e)
 
 -- p must consume input when it succeeds.
 many :: Parser a -> Parser [a]
