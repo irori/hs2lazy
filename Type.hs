@@ -286,8 +286,10 @@ instance Types Env where
 makeEnv :: [Assump] -> Env
 makeEnv as = Env as []
 
+-- The new assumptions shadow the recursive ones of the same names.
 extend :: Env -> [Assump] -> Env
-extend (Env as ras) as' = Env (as' ++ as) ras
+extend (Env as ras) as' = Env (as' ++ as) [r | r@(i, _) <- ras, i `notElem` is]
+    where is = [i | i :>: _ <- as']
 
 extendRec :: Env -> [RecAssump] -> Env
 extendRec (Env as ras) ras' = Env as (ras' ++ ras)
