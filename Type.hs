@@ -97,21 +97,17 @@ defined (Just x) = True
 defined Nothing  = False
 
 modify       :: ClassEnv -> Id -> Class -> ClassEnv
-modify ce i c = ce{classes = \j -> if i==j then Just c
-                                           else classes ce j}
+modify (ClassEnv cs ds is es as) i c =
+    ClassEnv (\j -> if i==j then Just c else cs j) ds is es as
 
 initialEnv :: ClassEnv
-initialEnv  = ClassEnv { classes  = \i -> fail "class not defined",
-                         defaults = [],
-                         impls    = [],
-                         expls    = [],
-                         assumps  = [] }
+initialEnv  = ClassEnv (\i -> fail "class not defined") [] [] [] []
 
 addClass :: Id -> [Id] -> [Assump] -> EnvTransformer
 addClass i is ms ce
  | defined (classes ce i)              = fail "class already defined"
  | any (not . defined . classes ce) is = fail "superclass not defined"
- | otherwise = return (modify (ce{assumps = assumps ce ++ ms}) i (is, [], ms)) 
+ | otherwise = return (modify (addAssumps' ms ce) i (is, [], ms))
 
 addInst :: [Pred] -> Pred -> Expr -> EnvTransformer
 addInst ps p@(IsIn i _) dict ce
@@ -123,13 +119,16 @@ addInst ps p@(IsIn i _) dict ce
          c   = (super ce i, (ps:=>p, dict) : its, methods ce i)
 
 addImpls :: [Impl] -> EnvTransformer
-addImpls is ce = return (ce { impls = impls ce ++ is })
+addImpls is' (ClassEnv cs ds is es as) = return (ClassEnv cs ds (is ++ is') es as)
 
 addExpls :: [Expl] -> EnvTransformer
-addExpls es ce = return (ce { expls = expls ce ++ es })
+addExpls es' (ClassEnv cs ds is es as) = return (ClassEnv cs ds is (es ++ es') as)
 
 addAssumps :: [Assump] -> EnvTransformer
-addAssumps is ce = return (ce { assumps = assumps ce ++ is })
+addAssumps as' ce = return (addAssumps' as' ce)
+
+addAssumps' :: [Assump] -> ClassEnv -> ClassEnv
+addAssumps' as' (ClassEnv cs ds is es as) = ClassEnv cs ds is es (as ++ as')
 
 overlap       :: Pred -> Pred -> Bool
 overlap p q    = defined (mguPred p q)
@@ -483,21 +482,30 @@ defaultSubst    = withDefaults (\vps ts -> zip (map fst vps) ts)
 -----------------------------------------------------------------------------
 -- Resolving Placeholders
 
-data ResolveEnv = ResolveEnv { reParam :: [(Pred, Expr)],
-                               reRec   :: [(Id, Expr)],
-                               reApply :: Pred -> Pred,
-                               reClass :: ClassEnv }
+-- The dictionary parameters, the placeholders of recursive references, a
+-- function that applies the current substitution, and the class environment.
+data ResolveEnv = ResolveEnv [(Pred, Expr)] [(Id, Expr)] (Pred -> Pred) ClassEnv
+
+reParam :: ResolveEnv -> [(Pred, Expr)]
+reParam (ResolveEnv ps _ _ _) = ps
+
+reRec :: ResolveEnv -> [(Id, Expr)]
+reRec (ResolveEnv _ rs _ _) = rs
+
+reApply :: ResolveEnv -> Pred -> Pred
+reApply (ResolveEnv _ _ ap _) = ap
+
+reClass :: ResolveEnv -> ClassEnv
+reClass (ResolveEnv _ _ _ ce) = ce
 
 -- ap applies the current substitution to a predicate.
 resolve :: ClassEnv -> (Pred -> Pred) -> [(Id, [Pred])] -> [Pred] -> [Alt]
         -> [Alt]
 resolve ce ap recs ps alts = map resolveAlt alts
     where dictVars = [c ++ '#' : v | IsIn c (TVar (Tyvar v _)) <- ps]
-          env = ResolveEnv { reParam = zip ps (map Var dictVars),
-                             reRec = [(i, foldl Ap (Var i) (map ClassPH ps))
-                                      | (i, ps) <- recs],
-                             reApply = ap,
-                             reClass = ce }
+          env = ResolveEnv (zip ps (map Var dictVars))
+                           [(i, foldl Ap (Var i) (map ClassPH ps)) | (i, ps) <- recs]
+                           ap ce
           dictParams = map PVar dictVars
           resolveAlt (pats, rhs) = (dictParams ++ pats, resolveRhs env rhs)
 

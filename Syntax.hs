@@ -65,11 +65,20 @@ data Tyvar = Tyvar Id Kind deriving Eq
 instance Show Tyvar where
     show (Tyvar id _) = id
 
-data Tycon = Tycon { tyconName::Id,
-                     tyconKind::Kind,
-                     tyconNumCon::Int,
-                     tyconArities::[Int]
-                   } deriving Eq
+-- The name, the kind, the number of constructors and their arities.
+data Tycon = Tycon Id Kind Int [Int] deriving Eq
+
+tyconName :: Tycon -> Id
+tyconName (Tycon i _ _ _) = i
+
+tyconKind :: Tycon -> Kind
+tyconKind (Tycon _ k _ _) = k
+
+tyconNumCon :: Tycon -> Int
+tyconNumCon (Tycon _ _ n _) = n
+
+tyconArities :: Tycon -> [Int]
+tyconArities (Tycon _ _ _ as) = as
 
 instance Show Tycon where
     show tc = tyconName tc
@@ -113,11 +122,7 @@ preludeSynonyms = [Synonym "String" Star [] (list tChar)
                   ]
 
 preludeConstrs :: [Const]
-preludeConstrs = [Const { conName = i,
-                          conArity = a,
-                          conTag = tag,
-                          conTycon = tycon,
-                          conScheme = quantifyAll' t }
+preludeConstrs = [Const i a tag tycon (quantifyAll' t)
                       | (i, a, tag, TCon tycon, t) <- constrs]
     where a = TVar (Tyvar "a" Star)
           constrs = [("True", 0, 1, tBool, tBool),
@@ -281,11 +286,23 @@ data Rhs = Rhs Expr
          | Where BindGroup Rhs
          | Guarded [(Expr, Expr)]
 
-data Const = Const { conName::Id,
-                     conArity::Int,
-                     conTag::Int,
-                     conTycon::Tycon,
-                     conScheme::Scheme }
+-- The name, the arity, the tag (from 1), the type and the type scheme.
+data Const = Const Id Int Int Tycon Scheme
+
+conName :: Const -> Id
+conName (Const i _ _ _ _) = i
+
+conArity :: Const -> Int
+conArity (Const _ a _ _ _) = a
+
+conTag :: Const -> Int
+conTag (Const _ _ t _ _) = t
+
+conTycon :: Const -> Tycon
+conTycon (Const _ _ _ tc _) = tc
+
+conScheme :: Const -> Scheme
+conScheme (Const _ _ _ _ sc) = sc
 
 instance Eq Const where
     c1 == c2 = conName c1 == conName c2
@@ -361,11 +378,24 @@ tupleSelector id k n = (id, [([pat], Rhs expr)])
 type Class    = ([Id], [Inst], [Assump])
 type Inst     = (Qual Pred, Expr)
 
-data ClassEnv = ClassEnv { classes  :: Id -> Maybe Class,
-                           defaults :: [Type],
-                           impls    :: [Impl],
-                           expls    :: [Expl],
-                           assumps  :: [Assump] }
+-- The classes, the default types, and the bindings and assumptions that the
+-- class and instance declarations add.
+data ClassEnv = ClassEnv (Id -> Maybe Class) [Type] [Impl] [Expl] [Assump]
+
+classes :: ClassEnv -> Id -> Maybe Class
+classes (ClassEnv cs _ _ _ _) = cs
+
+defaults :: ClassEnv -> [Type]
+defaults (ClassEnv _ ds _ _ _) = ds
+
+impls :: ClassEnv -> [Impl]
+impls (ClassEnv _ _ is _ _) = is
+
+expls :: ClassEnv -> [Expl]
+expls (ClassEnv _ _ _ es _) = es
+
+assumps :: ClassEnv -> [Assump]
+assumps (ClassEnv _ _ _ _ as) = as
 
 type EnvTransformer = ClassEnv -> Maybe ClassEnv
 idEnvTransformer :: EnvTransformer

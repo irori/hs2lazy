@@ -194,8 +194,7 @@ anDataDecl :: TyconEnv -> (P.Context, String, [String], [P.Constr])
 anDataDecl tce (ctx, con, vs, cs) = (tc, consts)
     where (qt, tc) = anDataLhs ke ctx con vs (length cs) arities
           ke = kindEnv (concat (map snd cs))
-          consts = [Const { conName=i, conArity=a, conTag=tag,
-                                     conTycon=tc, conScheme=sc}
+          consts = [Const i a tag tc sc
               | (tag, (i, a, sc)) <- zip [1..] $ map (anConstr ke tce qt) cs]
           arities = [conArity c | c <- consts]
 
