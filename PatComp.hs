@@ -49,7 +49,9 @@ pcAlts qs = do us <- newVars n
 
 pcRhs :: Rhs -> Expr -> PatComp Expr
 pcRhs (Rhs e) _ = pcExpr e
-pcRhs (Where bg rhs) def = liftM (Let bg) (pcRhs rhs def)
+pcRhs (Where bg rhs) def = do bg' <- pcBindGroup bg
+                              e <- pcRhs rhs def
+                              return (Let bg' e)
 pcRhs (Guarded gds) def = do gds' <- mapM pcGuard gds
                              return $ foldr makeIf def gds'
 
