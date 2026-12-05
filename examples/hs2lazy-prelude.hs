@@ -5,9 +5,14 @@
 -- The body of the Prelude, the last module, is indented, so that a program
 -- without a module header that follows this file is a module of its own.
 
-module Data.Char (isDigit, isUpper, isLower, ord, chr) where
+module Data.Char (isDigit, isUpper, isLower, isSpace, isAlpha, isAlphaNum,
+                  isOctDigit, isHexDigit, digitToInt, toLower, toUpper, ord,
+                  chr) where
 
-module Data.List (find, (++), head, last, tail, init, null, length, (!!), map,
+module Data.List (find, nub, delete, (\\), union, intersect, partition,
+                  zip, unzip, any, all, foldr1, foldl1, maximum, minimum,
+                  replicate, splitAt, notElem, dropWhile, zip3, words,
+                  unwords, (++), head, last, tail, init, null, length, (!!), map,
                   reverse, foldl, foldr, and, or, sum, product, concat,
                   concatMap, iterate, repeat, take, drop, takeWhile, span,
                   break, lines, unlines, elem, lookup, filter, zipWith) where
@@ -20,7 +25,10 @@ module Control.Monad (Functor(..), Monad(..), MonadPlus(..), mapM, mapM_,
 
 module System.IO (IO, putChar, putStr, putStrLn, print, getContents, interact,
                   Handle, stdin, stdout, stderr, BufferMode(..),
-                  hSetBuffering) where
+                  hSetBuffering, FilePath, IOMode(..), openFile,
+                  hGetContents) where
+
+module System.Environment (getArgs) where
 
 module Prelude where
   infixr 9  .
@@ -29,6 +37,7 @@ module Prelude where
   infixl 7  *, /, `quot`, `rem`, `div`, `mod`
   infixl 6  +, -
   infixr 5  ++
+  infix  5  \\
   infix  4  ==, /=, <, <=, >=, >, `elem`, `notElem`
   infixr 3  &&
   infixr 2  ||
@@ -36,8 +45,13 @@ module Prelude where
   infixr 1  =<<
   infixr 0  $, $!, `seq`
 
-  data Maybe a = Nothing | Just a
-  data Ordering = LT | EQ | GT
+  data Maybe a = Nothing | Just a deriving (Eq, Show)
+  data Ordering = LT | EQ | GT deriving (Eq, Show)
+  data Either a b = Left a | Right b deriving (Eq, Show)
+
+  either :: (a -> c) -> (b -> c) -> Either a b -> c
+  either f g (Left x)  = f x
+  either f g (Right y) = g y
 
   class Eq a => Ord a where
       compare              :: a -> a -> Ordering
@@ -74,6 +88,53 @@ module Prelude where
                                 EQ -> compare xs ys
                                 other -> other
 
+  instance Eq Bool where
+      True  == True  = True
+      False == False = True
+      _     == _     = False
+
+  instance Ord Bool where
+      compare x y = compare (fromBool x) (fromBool y)
+          where fromBool b = if b then 1 else 0
+
+  instance Eq () where
+      () == () = True
+
+  instance Ord () where
+      compare () () = EQ
+
+  instance Show () where
+      showsPrec _ () = showString "()"
+
+  instance (Eq a, Eq b) => Eq (a, b) where
+      (a, b) == (c, d) = a == c && b == d
+
+  instance (Ord a, Ord b) => Ord (a, b) where
+      compare (a, b) (c, d) = case compare a c of
+                                EQ -> compare b d
+                                other -> other
+
+  instance (Eq a, Eq b, Eq c) => Eq (a, b, c) where
+      (a, b, c) == (d, e, f) = a == d && b == e && c == f
+
+  instance (Show a, Show b) => Show (a, b) where
+      showsPrec _ (a, b) = showChar '(' . shows a . showChar ',' . shows b . showChar ')'
+
+  instance (Show a, Show b, Show c) => Show (a, b, c) where
+      showsPrec _ (a, b, c) = showChar '(' . shows a . showChar ',' . shows b .
+                              showChar ',' . shows c . showChar ')'
+
+  instance (Show a, Show b, Show c, Show d) => Show (a, b, c, d) where
+      showsPrec _ (a, b, c, d) = showChar '(' . shows a . showChar ',' . shows b .
+                                 showChar ',' . shows c . showChar ',' . shows d .
+                                 showChar ')'
+
+  instance (Show a, Show b, Show c, Show d, Show e) => Show (a, b, c, d, e) where
+      showsPrec _ (a, b, c, d, e) = showChar '(' . shows a . showChar ',' . shows b .
+                                    showChar ',' . shows c . showChar ',' . shows d .
+                                    showChar ',' . shows e . showChar ')'
+
+
   type ShowS = String -> String
 
   class Show a where
@@ -100,10 +161,6 @@ module Prelude where
       showsPrec _ '\''  = showString "'\\\''"
       showsPrec _ c     = showChar '\'' . showLitChar c . showChar '\''
       showList cs       = showChar '"' . showLitString cs . showChar '"'
-
-  instance Show a => Show (Maybe a) where
-      showsPrec d Nothing  = showString "Nothing"
-      showsPrec d (Just x) = showParen (d > 10) (showString "Just " . showsPrec 11 x)
 
   showParen :: Bool -> ShowS -> ShowS
   showParen b p = if b then showChar '(' . p . showChar ')' else p
@@ -275,6 +332,114 @@ module Prelude where
 
   find                    :: (a -> Bool) -> [a] -> Maybe a
   find p                  =  listToMaybe . filter p
+
+  zip :: [a] -> [b] -> [(a, b)]
+  zip = zipWith (\a b -> (a, b))
+
+  unzip :: [(a, b)] -> ([a], [b])
+  unzip ps = (map fst ps, map snd ps)
+
+  any, all :: (a -> Bool) -> [a] -> Bool
+  any p = or . map p
+  all p = and . map p
+
+  foldr1 :: (a -> a -> a) -> [a] -> a
+  foldr1 f [x]    = x
+  foldr1 f (x:xs) = f x (foldr1 f xs)
+  foldr1 _ []     = error "Prelude.foldr1: empty list"
+
+  foldl1 :: (a -> a -> a) -> [a] -> a
+  foldl1 f (x:xs) = foldl f x xs
+  foldl1 _ []     = error "Prelude.foldl1: empty list"
+
+  maximum, minimum :: Ord a => [a] -> a
+  maximum = foldl1 max
+  minimum = foldl1 min
+
+  replicate :: Int -> a -> [a]
+  replicate n x = take n (repeat x)
+
+  splitAt :: Int -> [a] -> ([a], [a])
+  splitAt n xs = (take n xs, drop n xs)
+
+  even, odd :: Int -> Bool
+  even n = mod n 2 == 0
+  odd n  = not (even n)
+
+  notElem :: Eq a => a -> [a] -> Bool
+  notElem x xs = not (elem x xs)
+
+  (^) :: Int -> Int -> Int
+  x ^ 0 = 1
+  x ^ n = x * x ^ (n - 1)
+
+  dropWhile :: (a -> Bool) -> [a] -> [a]
+  dropWhile p []     = []
+  dropWhile p (x:xs) = if p x then dropWhile p xs else x : xs
+
+  curry :: ((a, b) -> c) -> a -> b -> c
+  curry f x y = f (x, y)
+
+  uncurry :: (a -> b -> c) -> (a, b) -> c
+  uncurry f (x, y) = f x y
+
+  zip3 :: [a] -> [b] -> [c] -> [(a, b, c)]
+  zip3 (a:as) (b:bs) (c:cs) = (a, b, c) : zip3 as bs cs
+  zip3 _      _      _      = []
+
+  words :: String -> [String]
+  words s = case dropWhile isSpace s of
+              "" -> []
+              s' -> case break isSpace s' of
+                      (w, s'') -> w : words s''
+
+  unwords :: [String] -> String
+  unwords [] = ""
+  unwords ws = foldr1 (\w s -> w ++ ' ' : s) ws
+
+
+  -- Data.Char
+
+  isSpace, isAlpha, isAlphaNum, isOctDigit, isHexDigit :: Char -> Bool
+  isSpace c    = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
+  isAlpha c    = isUpper c || isLower c
+  isAlphaNum c = isAlpha c || isDigit c
+  isOctDigit c = c >= '0' && c <= '7'
+  isHexDigit c = isDigit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+
+  digitToInt :: Char -> Int
+  digitToInt c
+      | isDigit c            = ord c - ord '0'
+      | c >= 'a' && c <= 'f' = ord c - ord 'a' + 10
+      | c >= 'A' && c <= 'F' = ord c - ord 'A' + 10
+      | otherwise            = error "Char.digitToInt: not a digit"
+
+  toLower, toUpper :: Char -> Char
+  toLower c = if isUpper c then chr (ord c + 32) else c
+  toUpper c = if isLower c then chr (ord c - 32) else c
+
+  -- Data.List
+
+  nub :: Eq a => [a] -> [a]
+  nub []     = []
+  nub (x:xs) = x : nub (filter (/= x) xs)
+
+  delete :: Eq a => a -> [a] -> [a]
+  delete x []     = []
+  delete x (y:ys) = if x == y then ys else y : delete x ys
+
+  (\\) :: Eq a => [a] -> [a] -> [a]
+  (\\) = foldl (flip delete)
+
+  union :: Eq a => [a] -> [a] -> [a]
+  union xs ys = xs ++ foldl (flip delete) (nub ys) xs
+
+  intersect :: Eq a => [a] -> [a] -> [a]
+  intersect xs ys = [x | x <- xs, x `elem` ys]
+
+  partition :: (a -> Bool) -> [a] -> ([a], [a])
+  partition p xs = (filter p xs, filter (not . p) xs)
+
 
   maybe :: b -> (a -> b) -> Maybe a -> b
   maybe n f Nothing  = n
@@ -514,3 +679,18 @@ module Prelude where
 
   hSetBuffering :: Handle -> BufferMode -> IO ()
   hSetBuffering _ _ = return ()
+
+  type FilePath = String
+
+  data IOMode = ReadMode | WriteMode | AppendMode | ReadWriteMode
+
+  -- Only the standard input can be read.
+  openFile :: FilePath -> IOMode -> IO Handle
+  openFile _ _ = error "openFile is not supported"
+
+  hGetContents :: Handle -> IO String
+  hGetContents _ = getContents
+
+  -- A program has no arguments.
+  getArgs :: IO [String]
+  getArgs = return []
