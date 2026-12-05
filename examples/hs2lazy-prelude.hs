@@ -39,6 +39,41 @@ module Prelude where
   data Maybe a = Nothing | Just a
   data Ordering = LT | EQ | GT
 
+  class Eq a => Ord a where
+      compare              :: a -> a -> Ordering
+      (<), (<=), (>=), (>) :: a -> a -> Bool
+      max, min             :: a -> a -> a
+
+      compare x y = if x == y then EQ else if x <= y then LT else GT
+      x <= y = case compare x y of { GT -> False; _ -> True }
+      x <  y = case compare x y of { LT -> True;  _ -> False }
+      x >= y = case compare x y of { LT -> False; _ -> True }
+      x >  y = case compare x y of { GT -> True;  _ -> False }
+      max x y = if x <= y then y else x
+      min x y = if x <= y then x else y
+
+  instance Ord Int where
+      (<)  = primLtInt
+      (<=) = primLeInt
+      (>)  = primGtInt
+      (>=) = primGeInt
+      compare x y = if x == y then EQ else if primLeInt x y then LT else GT
+
+  instance Ord Char where
+      c <  d = primLtInt (ord c) (ord d)
+      c <= d = primLeInt (ord c) (ord d)
+      c >  d = primGtInt (ord c) (ord d)
+      c >= d = primGeInt (ord c) (ord d)
+      compare c d = compare (ord c) (ord d)
+
+  instance Ord a => Ord [a] where
+      compare []     []     = EQ
+      compare []     (_:_)  = LT
+      compare (_:_)  []     = GT
+      compare (x:xs) (y:ys) = case compare x y of
+                                EQ -> compare xs ys
+                                other -> other
+
   type ShowS = String -> String
 
   class Show a where
@@ -205,9 +240,6 @@ module Prelude where
   lookup x ((key, val) : ys) = if x == key then Just val else lookup x ys
   lookup x [] = Nothing
 
-  compare :: Int -> Int -> Ordering
-  compare x y = if x == y then EQ else if x <= y then LT else GT
-
   repeat :: a -> [a]
   repeat x = let { xs = x:xs } in xs
 
@@ -226,14 +258,6 @@ module Prelude where
                            (ys, zs) -> (x:ys,zs)
                       else ([], xs)
   break p           = span (not . p)
-
-  le :: String -> String -> Bool
-  le [] _          = True
-  le _ []          = False
-  le (x:xs) (y:ys) = case compare (ord x) (ord y) of
-                     LT -> True
-                     EQ -> le xs ys
-                     GT -> False
 
   lines    :: String -> [String]
   lines [] =  []
