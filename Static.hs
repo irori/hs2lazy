@@ -17,7 +17,9 @@ analyze ce tds = (prog, impls ce', ce', assumps ce')
               = splitDecls tds
           dt = anDataDecls synonyms dataDecls
           synonyms = map (anTypeDecl dt) typeDecls
-          envTrans = anClassDecls dt classDecls <:> anInstDecls dt instDecls
+          -- the dictionaries are resolved in the final environment, which
+          -- has the instances declared after them
+          envTrans = anClassDecls dt classDecls <:> anInstDecls dt ce' instDecls
           Just ce' = envTrans ce
           bs = anVarDecls dt varDecls ++ anPatBinds dt patBinds
           sigs = concat (map (anSigDecl dt) sigDecls)
@@ -261,13 +263,14 @@ anDefaultMethodDecl dt as decls = map makeExpl impls
 -----------------------------------------------------------------------------
 -- instance declaration
 
-anInstDecls :: DataType -> [(P.Context, String, P.Type, [P.Decl])]
+anInstDecls :: DataType -> ClassEnv -> [(P.Context, String, P.Type, [P.Decl])]
                -> EnvTransformer
-anInstDecls dt ids = foldl (<:>) idEnvTransformer (map (anInstDecl dt) ids)
+anInstDecls dt fce ids = foldl (<:>) idEnvTransformer (map (anInstDecl dt fce) ids)
 
-anInstDecl :: DataType -> (P.Context, String, P.Type, [P.Decl])
+-- fce is the final class environment.
+anInstDecl :: DataType -> ClassEnv -> (P.Context, String, P.Type, [P.Decl])
               -> EnvTransformer
-anInstDecl dt@(tce,_) (ctx, id, t, decls) ce =
+anInstDecl dt@(tce,_) fce (ctx, id, t, decls) ce =
     (addinst <:> T.addExpls es <:> T.addImpls [dict]) ce
     where addinst = T.addInst ps p (Var dictid)
           ps      = anContext ke ctx
@@ -276,8 +279,8 @@ anInstDecl dt@(tce,_) (ctx, id, t, decls) ce =
           p       = IsIn id t'
           dataid  = makeDataId t'
           dictid  = id ++ dataid
-          (bounded, es) = unzip (anInstMethodDecl ce dt ps p decls)
-          dict    = makeDict ce ps p dictid bounded
+          (bounded, es) = unzip (anInstMethodDecl fce dt ps p decls)
+          dict    = makeDict fce ps p dictid bounded
 
 makeDict :: ClassEnv -> [Pred] -> Pred -> Id -> [Id] -> Impl
 makeDict ce ps pred dictid bounded = (dictid, alts)
