@@ -125,7 +125,21 @@ anExpr dt (P.Lambda ps e) =
     Lambda (map (anPat dt) ps, Rhs $ anExpr dt e)
 anExpr dt@(tce, _) (P.ESign e ctx t) = ESign (anExpr dt e) (anQualType tce ctx t)
 anExpr dt (P.Case e as) =
-    Case (anExpr dt e) [(anPat dt p, anRhs dt rhs) | (p, rhs) <- as]
+    Case (anExpr dt e) (reachable [(anPat dt p, anRhs dt rhs) | (p, rhs) <- as])
+
+-- The alternatives up to the first one whose pattern cannot fail. (A do
+-- expression then refers to fail only if its pattern can fail, as in GHC.)
+reachable :: [(Pat, Rhs)] -> [(Pat, Rhs)]
+reachable [] = []
+reachable (a@(p, Rhs _) : as) | cannotFail p = [a]
+reachable (a : as) = a : reachable as
+
+cannotFail :: Pat -> Bool
+cannotFail (PVar _) = True
+cannotFail PWildcard = True
+cannotFail (PAs _ p) = cannotFail p
+cannotFail (PCon con ps) = tyconNumCon (conTycon con) == 1 && all cannotFail ps
+cannotFail _ = False
 
 anPat :: DataType -> P.Pat -> Pat
 anPat dt (P.PVar i) = PVar i
