@@ -179,7 +179,10 @@ anTypeAp ke (tcs, syns) (P.TyCon i) ts =
     (_, Just s@(Synonym i _ vs _)) ->
         let n = length vs
             (ts1, ts2) = splitAt n ts
-        in if length ts1 == n then foldl TAp (TSynonym s ts1) ts2
+            -- a synonym with arguments is expanded, since substitutions and
+            -- instantiation do not look into the arguments of a TSynonym
+            t = if n == 0 then TSynonym s [] else unsynonym s ts1
+        in if length ts1 == n then foldl TAp t ts2
            else error ("partial application of " ++ i)
     (Nothing, Nothing) -> error ("unknown type constructor " ++ i)
 
