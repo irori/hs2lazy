@@ -1,0 +1,3 @@
+[submodule "lazyk"]
+	path = lazyk
+	url = https://github.com/irori/lazyk.git

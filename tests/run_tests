@@ -11,7 +11,7 @@ do
     input=$name.in
     [ -e "$input" ] || input=/dev/null
     if ./hs2lazy examples/hs2lazy-prelude.hs "$t" >"$tmp" &&
-       lazyk "$tmp" <"$input" | diff -u "$name.out" -
+       ./lazyk/lazyk "$tmp" <"$input" | diff -u "$name.out" -
     then
         echo "PASS $name"
     else

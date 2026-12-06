@@ -17,7 +17,10 @@ clean:
 examples: hs2lazy
 	make -C examples
 
-test: hs2lazy
+test: hs2lazy lazyk/lazyk
 	tests/run_tests tests/*.hs
+
+lazyk/lazyk: lazyk/lazyk.c
+	$(MAKE) -C lazyk
 
 .PHONY: all examples clean test
