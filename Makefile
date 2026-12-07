@@ -1,6 +1,4 @@
-MODULES = Lexer ParserLib Parser Syntax PPrint Static SCC Map \
-	Type PatComp Compiler Optimizer Builtin Rename Derive Main
-SRC = $(MODULES:%=src/%.hs)
+SRC = $(sort $(wildcard src/*.hs))
 
 GHCFLAGS =
 OPTFLAGS = -O
@@ -8,7 +6,7 @@ OPTFLAGS = -O
 
 all: hs2lazy examples
 
-hs2lazy: $(SRC)
+hs2lazy:
 	ghc $(GHCFLAGS) $(OPTFLAGS) $(PROFFLAGS) -isrc -outputdir build -o $@ --make src/Main.hs
 
 clean:
@@ -32,4 +30,4 @@ selfcompile: hs2lazy lazyk/lazyk
 lazyk/lazyk: lazyk/lazyk.c lazyk/numlits.h
 	$(MAKE) -C lazyk
 
-.PHONY: all examples clean test selfcompile
+.PHONY: all hs2lazy examples clean test selfcompile
