@@ -1,5 +1,6 @@
-SRC = Lexer.hs ParserLib.hs Parser.hs Syntax.hs PPrint.hs Static.hs SCC.hs Map.hs \
-	Type.hs PatComp.hs Compiler.hs Optimizer.hs Builtin.hs Rename.hs Derive.hs Main.hs
+MODULES = Lexer ParserLib Parser Syntax PPrint Static SCC Map \
+	Type PatComp Compiler Optimizer Builtin Rename Derive Main
+SRC = $(MODULES:%=src/%.hs)
 
 GHCFLAGS =
 OPTFLAGS = -O
@@ -8,10 +9,11 @@ OPTFLAGS = -O
 all: hs2lazy examples
 
 hs2lazy: $(SRC)
-	ghc $(GHCFLAGS) $(OPTFLAGS) $(PROFFLAGS) -o $@ --make Main.hs
+	ghc $(GHCFLAGS) $(OPTFLAGS) $(PROFFLAGS) -isrc -outputdir build -o $@ --make src/Main.hs
 
 clean:
-	rm -f *.o *.hi hs2lazy hs2lazy.exe
+	rm -f hs2lazy hs2lazy.exe
+	rm -rf build
 	rm -rf tests/out
 
 examples: hs2lazy

@@ -9,7 +9,7 @@ This is a translator from a subset of Haskell to [Lazy K](http://homepages.cwi.n
 
 You can build hs2lazy with GHC by following command:
 
-    ghc -o hs2lazy --make Main.hs
+    ghc -isrc -outputdir build -o hs2lazy --make src/Main.hs
 
 ## How to use
 
@@ -54,4 +54,4 @@ Or simply,
 
 hs2lazy is distributed under the BSD 3-Clause License. See LICENSE for details.
 
-Type.hs is based on [Typing Haskell in Haskell](http://web.cecs.pdx.edu/~mpj/thih/), which is also distributed under a BSD-style license. See License.thih for the license of it.
+src/Type.hs is based on [Typing Haskell in Haskell](http://web.cecs.pdx.edu/~mpj/thih/), which is also distributed under a BSD-style license. See License.thih for the license of it.
